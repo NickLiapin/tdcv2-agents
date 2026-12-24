@@ -12,14 +12,14 @@ One dependency, from Maven Central:
 <dependency>
   <groupId>io.github.nickliapin</groupId>
   <artifactId>tdcv2</artifactId>
-  <version>0.3.7</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
 Gradle, in `build.gradle.kts`:
 
 ```kotlin
-implementation("io.github.nickliapin:tdcv2:0.3.7")
+implementation("io.github.nickliapin:tdcv2:0.6.0")
 ```
 
 > [!NOTE]
@@ -67,11 +67,14 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");              // Jones
-tdc.get("usa.docs.ssn");                 // 699209702, with its real check digits
+tdc.get("person.lastName");              // Price
+tdc.get("usa.finance.aba_routing");      // 119939949, with its real check digit
 tdc.many("person.lastName", 5);          // five of them
 Quick.seeded("demo").locale("ru").get("person.lastName");  // pinned and in Russian
 ```
+
+The last line reads the Russian pack, which you install first with the CLI jar:
+`java -jar tdcv2-cli.jar pack add ru`.
 
 The address is a string here, where TypeScript, Python and C# walk it as members.
 The member shape needs one generated method per address, and a generated surface

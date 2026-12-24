@@ -32,16 +32,16 @@ nothing to join.
 > [!NOTE]
 > **A range is a quota, not a coin flip**
 >
-> `repeat="1..4"` does **not** roll a die per row. TDC hands each length an exact
-> share of the run, the same way [`percent`](../generators/text.md) does — 200 rows
-> come out 50 / 50 / 50 / 50. When the count does not divide evenly the remainder goes
-> to one length and the [seed](../core-concepts/determinism.md) decides which, so 201 rows come out
-> 51 / 50 / 50 / 50 in some order. The lengths always sum to the count, which is what
-> keeps the value proportions exact too ([below](#word-lists-and-exact-proportions)).
+> `repeat="1..4"` does **not** roll a die per row. TDC deals the lengths the same way
+> [`percent`](../generators/text.md) deals values: in windows of 100 rows, each length 25
+> times per window. So 200 rows come out 50 / 50 / 50 / 50. Row 201 opens the next window,
+> and the [seed](../core-concepts/determinism.md) decides which length it gets, so 201 rows
+> come out 51 / 50 / 50 / 50 in some order. Because the lengths are dealt, the value
+> proportions stay exact too ([below](#word-lists-and-exact-proportions)).
 >
-> The price is the one every whole-run layout pays: **change `count` and the lengths
-> are laid out again**, so a short run is not the beginning of a long one. See
-> [the whole-run exceptions](../core-concepts/determinism.md#the-exception-whole-run-layouts).
+> A short run is the beginning of a long one: the first 200 rows of a 1,000-row run are
+> the 200-row run, lengths included. See
+> [Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).
 
 ## `repeat="1..5"` — a varying count per row
 
@@ -61,16 +61,16 @@ spaces:
 </block>
 ```
 
-`./run basket.tdc (count=8)`
+`tdcv2 basket.tdc (count=8)`
 
 ```
-order 1: SKU-5365 SKU-2241 SKU-0758 SKU-9382
+order 1: SKU-5365 SKU-2241
 order 2: SKU-2033 SKU-3412 SKU-3799
 order 3: SKU-3278
-order 4: SKU-3984 SKU-4578
-order 5: SKU-5351 SKU-5903
-order 6: SKU-3412
-order 7: SKU-0258 SKU-3326 SKU-1157
+order 4: SKU-3984
+order 5: SKU-5351 SKU-5903 SKU-8925
+order 6: SKU-3412 SKU-7443 SKU-6282
+order 7: SKU-0258
 order 8: SKU-3205 SKU-4821 SKU-3618 SKU-2450
 ```
 
@@ -90,7 +90,7 @@ readings:
 </sequence>
 ```
 
-`./run code.tdc (count=6)`
+`tdcv2 code.tdc (count=6)`
 
 ```
 QR-LM-ZP
@@ -115,7 +115,7 @@ for an optional list — some articles have no tags at all:
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 article 1: tech, news
@@ -132,9 +132,10 @@ real data shape, and `0..n` models it without a second sequence.
 
 ## `lengths=` — how many rows get each count
 
-Without it every length is equally likely, and "equally" here is **exact** rather than
-approximate: the lengths are laid out as a quota, so `repeat="0..5"` gives each of the six
-counts one sixth of the rows, with no sampling noise at all.
+Without it every length gets an equal share of the rows, and the share is **exact** in every
+full window. `repeat="0..5"` has six possible lengths, and six equal shares fit exactly into
+300 rows, so each length gets 50 rows out of every 300. A run that stops partway through a
+window comes out close to equal.
 
 Real one-to-many data never looks like that. Orders per customer, visits per patient,
 transactions per account: most parents have one or two children, a few have twenty.
@@ -144,7 +145,7 @@ transactions per account: most parents have one or two children, a few have twen
 <gen type="number" value="100..999" repeat="0..5" lengths="40,25,15,10,7,3" separator=";"/>
 ```
 
-`./run orders.tdc (8 rows)`
+`tdcv2 orders.tdc (8 rows)`
 
 ```
 [896;648;701;334]
@@ -160,7 +161,7 @@ transactions per account: most parents have one or two children, a few have twen
 Over 20,000 rows the shares come out to the hundredth, because they are a quota and not a
 draw:
 
-`./run orders.tdc (20,000 rows, counted)`
+`tdcv2 orders.tdc (20,000 rows, counted)`
 
 ```
 0: 40.00%  1: 25.00%  2: 15.00%  3: 10.00%  4: 7.00%  5: 3.00%
@@ -193,7 +194,7 @@ column needs.
 </sequence>
 ```
 
-`./run sep.tdc (count=3) — default vs. piped`
+`tdcv2 sep.tdc (count=3) — default vs. piped`
 
 ```
 d,a,c        d | a | c
@@ -203,6 +204,10 @@ a,c,e        a | c | e
 
 **Why:** the joined cell is just text, so the separator is how you make it fit a
 CSV column, a JSON-ish inline list, or a human-readable line.
+
+With `separator=""` nothing marks where one value ends, so the list is read back one character
+at a time — by [`each=`](../core-concepts/output-formatting.md), by the list functions and by a
+Parquet list column. An emoji is one character. A value of two letters comes apart into two.
 
 ## `accumulate=` — a running total across the list
 
@@ -214,7 +219,7 @@ the list with its running total.
 <gen type="number" value="150..900" decimals="2" repeat="3" separator=", " accumulate="sum"/>
 ```
 
-`./run cart.tdc`
+`tdcv2 cart.tdc`
 
 ```
 239.10, 568.84, 809.63
@@ -222,8 +227,7 @@ the list with its running total.
 473.43, 785.34, 1006.51
 ```
 
-The left column is the same generator without `accumulate=`; the right one is with it. The
-last element is the total, and every element before it is the subtotal at that point.
+The last element is the total, and every element before it is the subtotal at that point.
 
 | `accumulate=` | Each element becomes                              |
 | :------------ | :------------------------------------------------ |
@@ -231,12 +235,18 @@ last element is the total, and every element before it is the subtotal at that p
 | `max`         | the largest value seen so far — a high-water mark |
 | `min`         | the smallest so far                               |
 
-`./run peaks.tdc`
+The same thing with `max` over five readings:
+
+```xml
+<gen type="number" value="10..99" repeat="5" accumulate="max"/>
+```
+
+`tdcv2 peaks.tdc`
 
 ```
-пик 22,22,22,83,83
-пик 11,48,54,54,54
-пик 57,60,62,62,93
+20,31,31,67,77
+87,87,87,87,87
+48,48,48,48,88
 ```
 
 **The arithmetic is exact, including decimals.** The sum is computed on whole numbers
@@ -272,7 +282,7 @@ The practical payoff shows up with a flag column. When a generator marks
 anomalies, its flag field becomes a list of the **same length** as the readings —
 one flag per reading, lined up exactly:
 
-`./run sensors.tdc (readings -> anomaly flags)`
+`tdcv2 sensors.tdc (readings -> anomaly flags)`
 
 ```
 5,500,100     ->   false,true,true
@@ -288,6 +298,16 @@ you know **which reading broke**.
 If instead you want "the whole record is corrupt," that's a different job for a
 different tool: a `<mix>` branch with a record-level `flag`, not `repeat`.
 
+**A missing element keeps its place, so the gap stays visible.** `|x|z` is a list of three
+whose first element is missing. A [`<line each>`](relational-tables.md) prints a line for it
+with an empty value, and [Parquet](#in-parquet-a-real-list) writes `null` there. A cell whose
+elements were all blanked, such as `|`, is still a list of two missing values rather than an
+empty cell, so [`stat`](../generators/stat.md) with `op="count"` counts it. A list of one is the
+exception: with its only element missing the cell is empty, and an empty cell is no list, so
+`each` prints nothing for it, `stat` does not count it, and Parquet writes an empty list. What
+to do with a gap is left to whoever reads the data. To give a row no list at all, use `repeat="0..3"` or a
+[`parent`](../guides/hierarchical-dependencies.md) filter.
+
 ## Word lists and exact proportions
 
 The most common list is a set of tags, and `repeat` works straight on the
@@ -299,7 +319,7 @@ The most common list is a set of tags, and `repeat` works straight on the
 </sequence>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 article 1: [food]
@@ -313,16 +333,17 @@ article 6: [sport]
 Here's the subtle part. [`text`](../generators/text.md) lays its values out to
 **exact** proportions via a [`percent`](../generators/text.md) list, not
 approximate ones — and that guarantee **survives** `repeat`, for both a fixed
-count and a range.
+count and a range. The same holds for a weighted choice in
+[`advanced_regex`](../generators/advanced-regex.md) and for a pack that keeps a share: exact on
+every hundred elements, counted down the file.
 
-It works because TDC **decides all the lengths first** (also by an exact quota),
-and only then fills the resulting slots. Since the lengths are known up front, so
-is the total number of slots — nothing gets generated and thrown away, and no
-quota is lost.
+It works because the **lengths are dealt too**, window by window, and the values fill
+the slots those lengths leave. Every row knows where its slots start from its own row
+number, so nothing gets generated and thrown away, and no share is lost.
 
 Checked on 120,000 rows with `repeat="1..4"` and `percent="40,30,20,10"`:
 
-`./run tags-big.tdc (count=120000, tallied)`
+`tdcv2 tags-big.tdc (count=120000, tallied)`
 
 ```
 row lengths:   30000 x1    30000 x2    30000 x3    30000 x4     (exactly a quarter each)
@@ -353,7 +374,7 @@ cannot hold the same value twice:
      repeat="2" separator=" " distinct="true"/>
 ```
 
-`./run names.tdc (count=5)`
+`tdcv2 names.tdc (count=5)`
 
 ```
 William Robert Jones
@@ -370,7 +391,7 @@ Side by side, the same five tags with and without it:
 <gen name="Unique" type="text" value="news,tech,sport,food,travel" repeat="1..3" separator=", " distinct="true"/>
 ```
 
-`./run tags.tdc (count=6)`
+`tdcv2 tags.tdc (count=6)`
 
 ```
 tech   |   sport, tech, news
@@ -388,22 +409,21 @@ sport, sport, tech   |   travel, news, food
 `distinct` is not free, and the price is worth understanding before you reach
 for it.
 
-Without it, a listed column lays its values out across the **whole run** as an
-exact quota — that is what makes `percent` land on the nose. A row that must not
+Without it, a listed column deals its values in **exact shares**, window by window —
+that is what makes `percent` land on the nose. A row that must not
 repeat itself cannot read a pre-decided slot; it has to **choose**. So under
 `distinct` the column draws per row instead, and its overall frequencies become
 **approximate rather than exact**.
 
 A weighted [data pack](../data-packs/overview.md) still works and still
-leans on its frequent values — common first names stay common. It simply no
-longer lands on an exact count over the run.
+leans on its frequent values — common first names stay common.
 
 That is why `percent` and `distinct` cannot both sit on one generator: `percent`
 promises exactness the column can no longer deliver, so TDC refuses the pair
-([`TDC291`](../reference/errors.md)) instead of quietly honouring one and
-dropping the other. If you want proportions over list **lengths**, put them on a
-[`<mix>`](./mix.md) or `<switch>` outside, with `repeat`
-on the generator inside.
+([`TDC291`](../reference/errors.md)) instead of quietly honoring one and
+dropping the other. Proportions over list **lengths** are
+a different matter: [`lengths=`](#lengths--how-many-rows-get-each-count) works beside
+`distinct`.
 
 Everything else about `repeat` is unchanged: rows stay independent, so streaming
 and `--jobs` keep working.
@@ -455,6 +475,7 @@ error (`TDC204`) rather than silently doing the wrong thing.
 | `repeat="1..65"`                     | `TDC195` — the upper bound is 64                              |
 | `separator=";"` without `repeat`     | `TDC198` — nothing to join                                    |
 | `repeat` or `separator` on a `<mix>` | `TDC196` — a mix picks one branch; it doesn't build a list    |
+| `repeat` beside `row=`, or beside `read="quantile" sample="exact"` | `TDC328` — a linked row gives each row one line of the file, and an exact quantile read gives each row one stratum; a list of values has no single one to share |
 
 On that last one: a `<mix>` **chooses** among branches, so "repeat it" has no
 well-defined meaning. If you want a list inside a branch, put `repeat` on the
@@ -466,18 +487,17 @@ well-defined meaning. If you want a list inside a branch, put `repeat` on the
 independently of its neighbors. Two separate things make that work, and they are
 easy to mix up:
 
-- **The length** of each row's list comes from the whole-run quota above. A row can
-  look its length up from its own row number — no neighbour needed.
-- **The values** are then drawn for the **maximum** (five, in the case of
-  `repeat="1..5"`) and the extras discarded, so the draw position depends only on the
-  row number and never on how long the previous rows turned out.
+- **The length** of each row's list is dealt in the windows above. A row can look its
+  length up from its own row number — no neighbor needed.
+- **The values** are drawn one by one, and only as many as the row keeps. Each draw is
+  addressed by the row number and the element's place in the list, never by how long the
+  previous rows turned out.
 
 That's what lets a row be computed without computing the ones before it, and it's
 why multi-threaded output matches single-threaded byte for byte.
 
-That's also where the cap of 64 comes from: a large `repeat` costs real work even
-when the row ends up with only two elements. See
-**[Large outputs](../guides/large-outputs.md)**.
+The cost follows the values that are kept: a row with two elements costs two draws, even
+under `repeat="1..64"`. See **[Large outputs](../guides/large-outputs.md)**.
 
 ## In Parquet, a real list
 

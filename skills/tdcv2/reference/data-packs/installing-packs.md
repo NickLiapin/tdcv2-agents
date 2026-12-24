@@ -2,8 +2,8 @@
 
 Names, cities, states, companies, and other lists are [**data packs**](overview.md).
 They ship **separately from the engine**, so updating the library never overwrites your
-data, and heavy sets don't bloat every install. A sensible default set is bundled (the
-top 1000 first names, for instance); the full and extra sets are fetched on demand with
+data, and heavy sets don't bloat every install. Three sets come with the program —
+`common`, `en` and `usa`; every other language and country is fetched on demand with
 `tdcv2 pack`.
 
 The whole flow is two commands, and the order matters:
@@ -13,8 +13,8 @@ The whole flow is two commands, and the order matters:
 
 `init` comes first because it answers a question `pack` cannot: which folder is
 _yours_. Packs deliberately do not live inside the installed library — if they did,
-every `npm update`, `pip install -U` or dependency bump would wipe a gigabyte of data
-you chose. `init` writes down a folder that belongs to your project, and every
+every `npm update`, `pip install -U` or dependency bump would wipe the data you
+chose. `init` writes down a folder that belongs to your project, and every
 implementation reads that same file, so a pack downloaded once is found by all of them.
 
 Skip `init` and `pack` has nowhere to put anything, and says so rather than guessing:
@@ -35,11 +35,11 @@ tdcv2: no pack store configured — run `tdcv2 init` first
 >
 > | Your language | Getting the command                                    | Running it                        |
 > | :------------ | :----------------------------------------------------- | :-------------------------------- |
-> | Node.js       | nothing — `npx` fetches it                             | `npx tdcv2@0.4.0 pack add ru`           |
-> | Python        | `pip install tdcv2==0.4.0`                                    | `tdcv2 pack add ru`               |
-> | Rust          | `cargo install tdcv2@0.4.0`                                  | `tdcv2 pack add ru`               |
-> | C#            | `dotnet tool install --global Tdcv2.Cli --version 0.4.0`               | `tdcv2 pack add ru`               |
-> | Java          | download `tdcv2-0.3.7-cli.jar` from Maven Central      | `java -jar tdcv2-0.3.7-cli.jar pack add ru` |
+> | Node.js       | nothing — `npx` fetches it                             | `npx tdcv2@0.7.0 pack add ru`           |
+> | Python        | `pip install tdcv2==0.7.0`                                    | `tdcv2 pack add ru`               |
+> | Rust          | `cargo install tdcv2@0.7.0`                                  | `tdcv2 pack add ru`               |
+> | C#            | `dotnet tool install --global Tdcv2.Cli --version 0.7.0`               | `tdcv2 pack add ru`               |
+> | Java          | download `tdcv2-0.6.0-cli.jar` from Maven Central      | `java -jar tdcv2-0.6.0-cli.jar pack add ru` |
 >
 > Three of them put a `tdcv2` command on your PATH and read the same from there on. Node
 > needs no install at all — `npx` downloads and runs in one step. Java is the odd one out
@@ -47,11 +47,11 @@ tdcv2: no pack store configured — run `tdcv2 init` first
 > a command on your PATH, so the command line is a jar you run yourself:
 >
 > ```bash
-> curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.3.7/tdcv2-0.3.7-cli.jar
-> java -jar tdcv2-0.3.7-cli.jar pack add ru
+> curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.6.0/tdcv2-0.6.0-cli.jar
+> java -jar tdcv2-0.6.0-cli.jar pack add ru
 > ```
 >
-> Worth an alias — `alias tdcv2='java -jar /path/to/tdcv2-0.3.7-cli.jar'` — after which every
+> Worth an alias — `alias tdcv2='java -jar /path/to/tdcv2-0.6.0-cli.jar'` — after which every
 > command on this page reads the same as it does everywhere else.
 >
 > A project set up by one of them is ready for the other four — same config file, same
@@ -227,7 +227,7 @@ working directory, so a config can travel with its project.
 ## `tdcv2 pack` — download and remove sets
 
 Run with no arguments in a terminal, `pack` opens a **picker** rather than printing the
-catalogue at you. 294 bundles do not fit on a screen, so they are browsed the way they
+catalogue at you. 295 bundles do not fit on a screen, so they are browsed the way they
 are shaped:
 
 - **Everything**, or **choose what I need** — the first question, before anything else.
@@ -303,7 +303,7 @@ terminal is. Piped or redirected there is no window to measure, and all five
 implementations assume 80 columns — so a saved listing is the same file whichever one
 wrote it.
 
-The catalogue holds **294 sets today**: `common`, 95 languages, and 198 countries. A
+The catalogue holds **295 sets today**: `common`, 95 languages, and 198 countries. A
 language or country that is not listed is not finished — an entry is a promise that every
 address under it resolves, so a folder holding one file does not get one.
 

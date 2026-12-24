@@ -17,14 +17,14 @@ Put fields between two `---` lines at the top of the file. All are optional:
 | Field         | Meaning                                                                 |
 | :------------ | :---------------------------------------------------------------------- |
 | `description` | A human-readable description — "what this is"                           |
-| `address`     | An explicit address, overriding the one computed from the path          |
+| `address`     | An explicit address, instead of the one computed from the path          |
 | `locale`      | Language (`en`, `es`, `ru`…) — and the locale segment a flat path lacks |
 | `file`        | Point at an external data file instead of an inline body                |
 | `column`      | With `file`: take a named/numbered column from an existing CSV          |
 | `delimiter`   | With `file` CSV, or a weighted body: the separator (default `,`)        |
 | `weight`      | With `file`: the frequency column that makes the pack weighted          |
 | `weighted`    | `true` — the body is `value,weight` lines                               |
-| `generator`   | `tdc` — the body is a [`<gen>`](../generators/overview.md), not a list |
+| `generator`   | `tdc` — the body builds values with [generators](../generators/overview.md), not a list |
 | `inject`      | A custom interpolation marker for the generator                         |
 
 Each of these is covered below, with a config and its output.
@@ -33,10 +33,12 @@ Each of these is covered below, with a config and its output.
 
 A plain pack is drawn from **uniformly**: `Smith` comes up as often as `Zabrowski`.
 Real life isn't like that — over 2.4 million Americans are named `Smith`. A weighted
-pack fixes that, and it's **exact**, laying the frequencies out with the Hamilton
-(largest-remainder) method — the same guarantee as
-[`percent`](../generators/text.md#exact-proportions-with-percent). There are two ways
-to supply the weights.
+pack fixes that: each value comes up in proportion to its weight, dealt in windows of
+rows the same way as
+[`percent`](../generators/text.md#exact-proportions-with-percent). With census counts
+the window is as long as the sum of the weights, so in practice this is a random choice
+by weight. Small weights such as `60` and `40` repeat exactly every 100
+rows. There are two ways to supply the weights.
 
 ### Inline body — `weighted: true`
 
@@ -67,11 +69,11 @@ You call it like any other pack — nothing changes in the config:
 Across 100,000 rows, each surname shows up in proportion to its weight — `Smith` about
 2,000 times, matching the 2.02% share its count holds among those thousand names:
 
-`./run surnames.tdc (100,000 rows)`
+`tdcv2 surnames.tdc --seed beta (100,000 rows)`
 
 ```
-Smith      2022
-Johnson    1599
+Smith      1999
+Johnson    1573
 Williams   1345
 ```
 
@@ -99,16 +101,16 @@ The call is identical; the header change is invisible from the config's side:
 
 Use this form to point at a big census or catalog CSV without copying it into the pack.
 
-The proportions are exact in **both** engines — the streaming default and
-`mode="memory"` alike. A weight is a **non-negative integer** (a raw count, not a
-percentage). An empty weight cell (`Smith,`) is an error, not a silent zero, and a
-deliberate `0` excludes the value.
+All three engines deal the same rows.
+A weight is a **non-negative integer** (a raw count, not a
+percentage). An empty weight cell (`Smith,`), a negative count, a fraction or a word is an
+error (`TDC170`) that names the value, not a silent zero. A deliberate `0` excludes the value.
 
 ### Values that contain commas — `delimiter:`
 
 If your values are phrases that contain commas of their own (notifications, whole
 sentences), a comma separator would split them in the wrong place. Set `delimiter:` to
-any character, or to one of the aliases `tab`, `semicolon`, `pipe`:
+any single character, or to one of the aliases `tab`, `semicolon`, `pipe`:
 
 ```text
 ---
@@ -121,7 +123,7 @@ New message, marked urgent@50
 
 The line is split on its **last** delimiter, so commas inside a value survive:
 
-`./run notices.tdc (30 rows)`
+`tdcv2 notices.tdc (30 rows)`
 
 ```
 Your order, ready for pickup, has shipped
@@ -136,7 +138,7 @@ The same `delimiter:` also sets the column separator for an external `file:` CSV
 A pack can return a **generator** instead of a list, so that the address yields a
 _computed_ value. It's written in TDC's own DSL, so there's nothing new to learn. Set
 `generator: tdc` in the header; the body is a [`<gen>`](../generators/overview.md). Here
-is a US-style license plate — three letters, a dash, four digits:
+is a US-style license plate — three letters and four digits:
 
 ```text
 ---
@@ -144,7 +146,7 @@ description: US license plate
 address: usa.vehicle.plate
 generator: tdc
 ---
-<gen type="regex" value="[A-Z]{3}-[0-9]{4}"/>
+<gen type="regex" value="[A-Z]{3}[0-9]{4}"/>
 ```
 
 Call it exactly like a list-backed template:
@@ -153,7 +155,7 @@ Call it exactly like a list-backed template:
 <gen type="template" value="usa.vehicle.plate"/>
 ```
 
-`./run plates.tdc`
+`tdcv2 plates.tdc`
 
 ```
 FZY9944
@@ -161,8 +163,8 @@ YHZ8189
 LRG8608
 ```
 
-It runs on the same engine as your config, so every guarantee holds — determinism, and
-portability to the future Python and Java runtimes — and it's **safe** even when
+It runs on the same engine as your config, so every guarantee holds: the same seed gives
+the same rows, in every implementation. And it's **safe** even when
 downloaded, because it's a parsed, limited DSL with no system access. Give generator
 files a `.tdc` extension (data files stay `.txt`) so you can tell them apart at a
 glance; the file name becomes the last address segment (`plate.tdc` → `…plate`).
@@ -176,7 +178,7 @@ what to return.
 
 Names resolve to English under the default `en` locale. This example deliberately sets
 `locale: es` to show a naming convention English doesn't have: a Spanish full name made
-of two given names and two surnames.
+of two given names and two surnames. It needs the Spanish pack: `tdcv2 pack add es`.
 
 ```text
 ---
@@ -197,7 +199,7 @@ locale: es
 <data>${{p.f1}} ${{p.f2}} ${{p.l1}} ${{p.l2}}</data>
 ```
 
-`./run es-fullname.tdc`
+`tdcv2 es-fullname.tdc`
 
 ```
 Antonio Javier García Fernández
@@ -213,7 +215,7 @@ collide and hand you `Juan Juan`.
 ### Exact percentages inside a generator — `<mix>` + `percent`
 
 A [`<mix>`](../reference/tags.md#distributions-and-choice) with `percent` works inside
-a generator, and the split is **exact** by row count. Say 60% of people get **two**
+a generator, and the split is **exact** in every 100 rows. Say 60% of people get **two**
 surnames and 40% get **one**:
 
 ```text
@@ -235,7 +237,7 @@ generator: tdc
 <data>${{s}}</data>
 ```
 
-`./run es-surname.tdc (100 rows)`
+`tdcv2 es-surname.tdc (100 rows)`
 
 ```
 García Fernández
@@ -244,13 +246,16 @@ Martín Romero
 Ruiz
 ```
 
-Over 100 rows, exactly 60 carry two surnames and 40 carry one — the split is laid out
-with Hamilton over the whole `count` rather than left to chance.
+Over 100 rows, exactly 60 carry two surnames and 40 carry one: the split is dealt in
+windows of 100 rows, like any `percent`, rather than left to chance. When the address of a
+pack holds `${{…}}`, the windows are counted over the rows that name that pack.
 
-**Engine note.** That share is a quota over the whole column, which no streaming engine
-can apportion a row at a time, so a config using this pack runs on the in-memory engine
-and its memory grows with `count`. A pack without `percent=` costs nothing. See [Which
-engine runs your config](../guides/large-outputs.md#which-engine-runs-your-config).
+**Engine note.** The streaming engine deals that share row by row like any other, so a
+config using this pack streams. The exception is a pack that has shares **and** a `<valid>`
+of its own: such a config runs on the in-memory engine, and its memory grows with `count`. A
+weighted list drawn inside the pack counts as shares. A pack with a `<valid>` and no shares
+streams. See [Which engine runs your
+config](../guides/large-outputs.md#which-engine-runs-your-config).
 
 Inside a [`<case>`](../reference/tags.md#distributions-and-choice), build the value out
 of the tags themselves — [`<gen>`](../generators/overview.md), plus
@@ -270,7 +275,7 @@ same way it does in an output line, filters included.
 
 That is a different thing from a `<gen type="template">` beside it: the generator draws a
 NEW value, while a reference keeps the record coherent with what the row already holds. A
-name nobody declared is refused (`TDC193`) rather than printed literally.
+name nobody declared is refused (`TDC170`) rather than printed literally.
 
 ### A custom interpolation marker — `inject:`
 
@@ -305,9 +310,10 @@ default stays `${{%}}`.
 ### A generator that calls another generator
 
 A generator can reference **another generator**, not just a list — a "full name" can
-draw on a "surname" generator that decides single vs. double on its own. TDC checks at
-load time that there's **no cycle** (A → B → A, or a self-reference) and fails with
-`generator reference cycle: …` before generation starts, rather than recursing forever.
+draw on a "surname" generator that decides single vs. double on its own. TDC checks that
+there's **no cycle** (A → B → A, or a self-reference) before generation starts, and
+`tdcv2 check` does too: `TDC170`, `generator reference cycle: …`, at the `value=` that asked
+for the pack. An address that does not exist is reported in the same place.
 
 > [!NOTE]
 > **What's allowed inside a generator**
@@ -354,7 +360,7 @@ fields — or whole sequences — that must **differ within a row** in
 </sequence>
 ```
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 James and Robert
@@ -374,18 +380,19 @@ independent of each other.
 
 ## Where custom packs go
 
-- The **built-in set** ships in the repo under `data/packs/` and is scanned
-  automatically at startup.
+- The **built-in set** — `common`, `en` and `usa` — is inside the installed program and is
+  scanned automatically at startup.
 - **Your own folders** are added with the CLI flag `--data-path <folder>` (repeatable)
   or with the library's `dataPaths` — see [Installing packs](installing-packs.md).
 
 ## Errors and ignored files
 
-- **Two files claiming the same address** → `TDC170`, naming both files. Rename or move
-  one.
-- **A file that lands at no address** — a header, but no `address:`, no `locale:`, and a
-  path whose first segment is no locale, country or `common` → `TDC171`, a warning
-  naming the file. It is skipped, so a later `value=` naming it fails with `TDC071`.
+- **Two files claiming the same address** → `TDC170`, naming both files, once a config
+  asks for that address. Rename or move one.
+- **A file that lands at no address** — a loose file at the top of a data folder, with a
+  header but no `address:` and no `locale:` → `TDC171`, a warning naming the file. It is
+  skipped, so a later `value=` naming it fails with `TDC071`. Any folder gives the file an
+  address: `mypack/codes.txt` is `mypack.codes`.
 - **A typo in a path** in the config (`value="person.lastNam"`) → `TDC071`,
   "unknown template path", raised before generation starts.
 - Hidden files (anything starting with `.`) and `README` / `LICENSE` / `CHANGELOG` are

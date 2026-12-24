@@ -58,12 +58,12 @@ The format is chosen **by the file extension** — no new flag:
 
 ```bash
 tdcv2 data.tdc -o data.parquet     # binary, typed
-tdcv2 data.tdc -o data.csv         # text, exactly as before
+tdcv2 data.tdc -o data.csv         # text
 ```
 
 Here is what someone opening the file sees — a schema (type per column), then the rows:
 
-`./run data.tdc -o data.parquet   (schema + first rows)`
+`tdcv2 data.tdc -o data.parquet   (schema + first rows)`
 
 ```
 id          INT64       REQUIRED
@@ -96,7 +96,7 @@ ready to test an anomaly detector against.
 | `double`         | 8-byte float          | `3.14`, `1e3`                       |
 | `string`         | UTF-8 text            | as-is                               |
 | `date`           | calendar date         | `2020-05-14`                        |
-| `timestamp`      | instant in time       | ISO-8601                            |
+| `timestamp`      | instant in time       | ISO-8601: `2020-05-14T10:20:30.123Z` |
 | `decimal(p,s)`   | exact decimal (money) | `123.45` — **no rounding**. Precision `1`–`18`, scale `0`–precision: the values are carried in an INT64, so 18 digits is the ceiling (`TDC194`) |
 | `uuid`           | UUID as 16 bytes      | canonical form                      |
 | `json`           | JSON                  | as-is                               |
@@ -105,7 +105,7 @@ ready to test an anomaly detector against.
 | `enum`           | enumerated text       | `RED` — a string, but tagged        |
 | `uint8/16/32/64` | unsigned integer      | `255` — rejects a negative          |
 
-Add `\|null` after the type to make the column **nullable**: `type="int64\|null"`.
+Add `|null` after the type to make the column **nullable**: `type="int64|null"`.
 Without it an empty value is an **error** — a free quality gate: if a column shouldn't
 be empty, TDC says so.
 
@@ -113,6 +113,13 @@ be empty, TDC says so.
 > **`decimal` never rounds silently**
 >
 > `decimal(18,2)` with the value `123.456` is an **error**, not a lost cent.
+
+> [!NOTE]
+> **`timestamp` holds milliseconds**
+>
+> A finer value such as `10:20:30.123456Z` is an error too, not a cut. To keep microseconds, declare the
+> column `type="string"`. A value may end with `Z` or an offset such as `+02:00`; with neither, it is
+> read as UTC. A day that does not exist, such as `2023-02-30`, is refused.
 
 > [!NOTE]
 > **Narrow floats lose precision on purpose**
@@ -152,7 +159,7 @@ unnecessary. Here is a config with **no `type=` anywhere**:
 
 What TDC worked out on its own:
 
-`./run inferred.tdc -o inferred.parquet   (inferred schema)`
+`tdcv2 inferred.tdc -o inferred.parquet   (inferred schema)`
 
 ```
 id     INT64                REQUIRED
@@ -162,8 +169,8 @@ born   INT32                REQUIRED  {"type":"DATE"}
 key    FIXED_LEN_BYTE_ARRAY REQUIRED  {"type":"UUID"}
 flag   BOOLEAN              REQUIRED
 
-{"id":1,"price":230,"qty":63, "born":"1996-05-25","key":"e96b21bc-...","flag":true}
-{"id":2,"price":589,"qty":null,"born":"2000-05-01","key":"85caccad-...","flag":false}
+{"id":1,"price":230.57,"qty":63, "born":"1996-05-25","key":"e96b21bc-...","flag":true}
+{"id":2,"price":588.5,"qty":null,"born":"2000-05-01","key":"85caccad-...","flag":false}
 ```
 
 The rules are simple: a [`number`](../generators/number.md) without `decimals` → integer,
@@ -176,7 +183,10 @@ on its own** (`qty` came out `OPTIONAL`).
 So does anything else in the config that can leave a cell empty: a
 [`parent=`](../core-concepts/sequences.md#dependent-sequences-parent), or a
 [conditional sequence](../core-concepts/sequences.md#a-conditional-sequence) with no
-fallback branch. Those rows come out `null`, not as an error about a required column.
+fallback branch. So do a `<switch>` with no `<default>`, an empty item in a list (`value="a,,b"`), a
+pattern that can match nothing, and a computed column that reads any of these. Those rows come out
+`null`, not as an error about a required column. The schema comes from the config alone, so it does not
+change with the rows drawn.
 
 **Computed columns are typed too**, by the same reasoning — what they can produce is
 known before a single row exists:
@@ -189,9 +199,10 @@ known before a single row exists:
 | [`formula`](../generators/formula.md) | integer or float **when `decimals=` is given**, text otherwise |
 | [`file` with `read="quantile"`](../generators/file.md) | float, or integer with `decimals="0"` |
 | [`increment` / `decrement`](../generators/counters.md) | integer, or float when `value=` or `step=` is fractional |
-| [`<mix>`](../constructs/mix.md) | the shared type when **every** branch is a single `<gen>` that derives to it; `string` on any disagreement, or when a branch holds literal text. A `<mix flag=>` column is boolean |
+| [`<mix>`](../constructs/mix.md) | the shared type when **every** branch is a single `<gen>` that derives to it; `string` on any disagreement, or when a branch holds literal text or has `repeat=`. A `<mix flag=>` column is boolean |
 | [`<gen if>` branches](../core-concepts/sequences.md#a-conditional-sequence) | the shared type, by the same rule as `<mix>` |
 | a field: [`${{Seen.room}}`](../pools/linking.md), [`${{Address.city}}`](../core-concepts/sequences.md#a-compound-sequence) | the type of the field it reads, through any number of pool links |
+| `${{Lines._length}}` of a [per-row](../pools/per-row.md) or [group](../pools/per-group.md) pool, `${{Shelf._renewed}}` | integer; boolean |
 
 The formula row is the odd one out on purpose. `expr="A + 1"` is a whole number,
 `expr="A / 2"` is not, and `expr="A > 5 ? over : under"` is a WORD — so `decimals=` is
@@ -223,7 +234,7 @@ direction — a float holds every value such a column can produce, and `31` writ
 `amount` comes out `DOUBLE`, `age` comes out `INT64`. Declare `type=` by hand if you want
 something narrower.
 
-### Three cases where inference is deliberately skipped
+### Four cases where inference is deliberately skipped
 
 - **A [`date`](../generators/date.md) without `format="YYYY-MM-DD"`.** By default a date
   prints as `05/25/1996`, which isn't ISO — calling that a `date` would be dishonest.
@@ -231,17 +242,19 @@ something narrower.
   These rewrite the text, so a number is no longer a number.
 - **[`missing_as`](missing-data.md) on the generator.** A missing value is printed as a
   word such as `NULL`, so the column holds text.
+- **A [`number`](../generators/number.md) with leading zeros**, such as `value="0000..9999"`. An integer
+  column would drop them.
 
-In all three cases set `type=` by hand if you know what you're doing.
+In all four cases set `type=` by hand if you know what you're doing.
 
 ## When a value doesn't fit its type
 
 TDC never writes a corrupt file — it stops and says exactly where:
 
-`./run bad.tdc -o bad.parquet`
+`tdcv2 bad.tdc -o bad.parquet`
 
 ```
-tdc: column "n", row 1: "abc" is not an integer (int64)
+tdcv2: column "n", row 1: "abc" is not an integer (int64)
 ```
 
 A typo in the **type name itself** is caught by the validator **before** generation
@@ -263,7 +276,7 @@ Work is split **by group, not by row** — cut a group in half and you'd get gro
 single-threaded run never produces. So the output is identical **byte for byte** at any
 thread count. On a million rows:
 
-`./run big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
+`tdcv2 big.tdc -o big.parquet   (--jobs 1 / 4 / 8)`
 
 ```
 --jobs 1    6.51 s
@@ -282,21 +295,28 @@ same either way.
 
 A column can hold a **list of values** rather than one: `type="[]int64"`, or just
 [`repeat`](../reference/attributes.md) on the generator, in which case the type is
-inferred. An empty list, and a `null` inside a list, both come through faithfully.
+inferred. An empty list and a `null` inside a list are both written. For the `null`, the type
+needs `|null`: `type="[]int64|null"`. Without it a missing element stops the run. An inferred
+type gets it from `missing=` on its own.
 
 ```xml
-<data name="scores" type="[]int64">${{Scores}}</data>
+<sequence name="Scores"><gen type="number" value="40..70" repeat="0..3" missing="0.2"/></sequence>
+...
+<data name="scores" type="[]int64|null">${{Scores}}</data>
 ```
 
-`./run lists.tdc -o lists.parquet`
+`tdcv2 lists.tdc -o lists.parquet`
 
 ```
 scores  INT64  OPTIONAL  (repeated)
 
-{"scores":[45,52,61]}
 {"scores":[]}
-{"scores":[70,null,55]}
+{"scores":[49,70,null]}
+{"scores":[50,58,43]}
 ```
+
+An empty cell is an empty list. So a list whose only element is missing is written as `[]`, not
+as `[null]`: its cell has no text at all.
 
 ## Fast queries — column statistics
 
@@ -311,8 +331,7 @@ portable order every Parquet reader agrees on.
 
 The file also declares that order in its footer (`column_orders`). Without that
 declaration the format says a reader **must ignore** the bounds, however correct they
-are — Java-based readers drop string min/max outright. TDC had been writing correct
-bounds no reader was permitted to use; it now writes the declaration beside them.
+are — Java-based readers drop string min/max outright.
 
 ## Repeated values are stored once
 
@@ -327,8 +346,8 @@ it. The decision is automatic, made from the data. On 50,000 rows:
 | `uuid`   | 50,000          | no — not worth it | 781 KB |
 
 A dictionary would only hurt a column of unique values, so TDC doesn't build one there.
-The rule is simple: use a dictionary when the distinct count is at most half the row
-count — **except a `bool`, which never gets one**. A boolean already costs a bit, so a
+The rule is simple: use a dictionary when the distinct count is at most half the number of
+cells that are not `null` — **except a `bool`, which never gets one**. A boolean already costs a bit, so a
 dictionary could only add a page. Two distinct values over 2,000 rows is well under half
 and still gets `PLAIN` alone, where an `int64` and a `string` beside it both get
 `RLE_DICTIONARY`.
@@ -348,8 +367,9 @@ now:                            1.99 MB      <- nearly a third the size
 Compression is chosen **per column, and only when it wins**. Snappy has overhead bytes,
 and on a very small page they cost more than they save — TDC leaves such a column
 uncompressed. A 5-value city column over 50,000 rows takes that route: 18,839 bytes in,
-18,839 out, codec `UNCOMPRESSED`. A uuid column over the same rows goes the other way and
-snappy saves 209 KB of 2 MB.
+18,839 out, codec `UNCOMPRESSED`. So does a uuid column, which is 16 random bytes a value. The
+same uuids written as text, with `type="string"`, go the other way: snappy saves about 210 KB
+of 2 MB.
 
 The decision is made on the page, not on the chunk, so a chunk that compresses to almost
 nothing can still end a couple of bytes larger than it went in — one measured case is 99
@@ -407,13 +427,14 @@ the full library API in each language, see [Language bindings](../bindings/pytho
 ## Maps
 
 A column can hold a **map** — `type="{}int64"` is a map from text to `int64`. The
-cell reads `key:value` pairs, separated the same way a list's elements are:
+cell reads `key:value` pairs, separated the same way a list's elements are (a list with
+`separator=""` is refused here, since no seam is left between the pairs):
 
 ```xml
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>
 ```
 
-`./run metrics.tdc -o metrics.parquet`
+`tdcv2 metrics.tdc -o metrics.parquet`
 
 ```
 host    STRING  REQUIRED
@@ -454,10 +475,6 @@ list's element.
 - **Lists of lists** — `[]int64` and `{}int64` both work, but `[][]int64` does not:
   it would need a second separator, and no shape for one has earned its place yet.
 - **Geometry types** — added one at a time; each is just a label over the same bytes.
-
-> [!NOTE]
-> `float`, `float16`, and `enum` used to be listed here as unimplemented — they now work
-> and produce the correct logical types (`FLOAT`, `FLOAT16`, `ENUM`).
 
 ## See also
 

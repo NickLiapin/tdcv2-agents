@@ -40,7 +40,7 @@ required — you write the set, `symbol` draws from it.
 <gen type="symbol" value="[a-f]xY[0-9]" length="5"/>  <!-- ranges + literals mixed -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="ABCDEF" length="4"      → CDFA
@@ -83,7 +83,7 @@ key, and so on.
 <gen type="symbol" value="[A-Z0-9]" length="16"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 length omitted → K
@@ -110,7 +110,7 @@ plus digits for a login-style string.
 <gen type="symbol" alphabet="latin.lower" include="[0-9]" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[a-z]" include="2,4" length="8"   → t2qm4boa
@@ -131,7 +131,7 @@ letters from a named alphabet.
 <gen type="symbol" value="[a-z]" exclude="y" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[A-Z0-9]" exclude="O0Il1" length="8" → K7QW2ZP4
@@ -149,7 +149,7 @@ appear. If the set ends up empty after the modifiers, that's error `TDC099`.
 <gen type="symbol" value="[a-z]" include="2,4" exclude="4" length="8"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 uf2zkz2m
@@ -171,7 +171,7 @@ checked by name and contains exactly the right characters.
 <gen type="symbol" alphabet="arabic.letters" length="6"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 cyrillic.ru.letters length="10" → рнБСпВЖЧжХ
@@ -240,7 +240,7 @@ characters a plain range would miss, such as Russian `ё`.
 <gen type="symbol" value="あア[0-9][A-F]" length="6"/>   <!-- mixed scripts + ranges -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="[А-Я]" length="4"          → ШФПР
@@ -259,14 +259,14 @@ drop a named script into a larger pattern:
 <gen type="advanced_regex" value="(?%{70:\a{latin.upper}{2};30:\a{cyrillic.ru.upper}{2}})-[0-9]{4}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 kana.hiragana{5}          → まぃすめい
 weighted upper + -[0-9]4  → KM-8042
 ```
 
-Plain BMP ranges such as `[а-я]{8}` also work inside `regex`, but the named
+Plain ranges such as `[а-я]{8}` also work inside `regex`, but the named
 alphabets are preferred for the same reasons as above — they're documented,
 validated by name, and cover characters that a bare range would drop.
 

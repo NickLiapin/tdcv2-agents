@@ -32,7 +32,7 @@ changed, the second is conjured from nothing:
 </sequence>
 ```
 
-`./run modes.tdc`
+`tdcv2 modes.tdc`
 
 ```
 Paris  ->  [Paris ok]    |  Made: SRC-000
@@ -51,7 +51,7 @@ which rows they are for.
 > [!TIP]
 > **Writing the service itself**
 >
-> A complete, working service in **Node, Python, and Java** — covering both modes, plus
+> A complete, working service in **Node, Python, Java, C# and Rust** — covering both modes, plus
 > how to make it reproducible from the seed — gets a page of its own:
 > **[Writing a service generator](../guides/writing-a-service.md)**.
 
@@ -87,7 +87,10 @@ The engine speaks one small protocol and expects nothing else back:
 - **`Content-Type: text/plain`**, exactly that, with no charset parameter. All five
   implementations send the same string, so a service may match it literally.
 - The **body** is the `N` input values, **one per line**, in row order. With no `in`,
-  the body is empty and `N` comes from the header.
+  the body is empty and `N` comes from the header. A value goes out as it is, so keep line
+  breaks out of the column that `in` names: a value of two lines makes the body longer than
+  `X-TDC-Input` says, and a service that answers line by line stops the run with
+  `returned 4 line(s) for a batch of 2`.
 - **`X-TDC-Input: N`** travels whenever `in` is present, and says how many input lines the
   body holds. It is what tells a handler from a source when the body cannot: `in` naming a
   column of one empty value sends an empty body, which is byte for byte what a source sends.
@@ -136,7 +139,9 @@ that can take them; the rows still come out in order.
 
 `--jobs` splits such a run across processes only when you give it a number: each process
 asks for its own batches, so the service gets that many requests at once. Without `--jobs`
-a config that calls a service runs as one process, however large.
+a config that calls a service runs as one process, however large. A config that also picks rows
+by something other than a plain list is never split; see
+[Large outputs](../guides/large-outputs.md#parallelism--automatic).
 
 ## A whole service, in five languages
 
@@ -325,21 +330,22 @@ Start one, point `src` at its port, and run the config from
 > [!CAUTION]
 > **Read this before writing your own — it is not optional**
 >
-> The services above are the shortest thing that works. They are **not reproducible**: run
-> the config twice and the invented values are whatever the service felt like.
+> The services above are the shortest thing that works. They number the rows and **ignore the
+> seed**: change `seed` and the invented values stay the same. A service that takes a random
+> number or the clock instead gives different values on every run.
 >
 > **[→ Writing a service generator](../guides/writing-a-service.md)** is the page that
 > matters. It covers, with working code in all five languages:
 >
-> - **how to make a run reproducible** using the `X-TDC-Seed` header TDC sends you — the
->   one thing that gets this generator's guarantee back;
+> - **how to make values follow the seed**, and repeat with it, using the `X-TDC-Seed` header
+>   TDC sends you — the one thing that gets this generator's guarantee back;
 > - **why `value(seed, i)` and never `next()`** — a service cannot promise call order, and
->   an iterator quietly breaks under retries and concurrency;
+>   an iterator quietly breaks when several requests arrive at once;
 > - **the 32-bit trap** that makes a naive Python port silently disagree with Node and Java;
 > - the pre-flight list: exact line counts, order, newlines, concurrency, batching.
 >
-> Skip it and your data will look fine but won't be reproducible. That's the expensive
-> kind of wrong.
+> Skip it and your data will look fine, but it won't follow the seed, and a re-run may not
+> repeat it. That's the expensive kind of wrong.
 
 ## When it goes wrong
 
@@ -357,11 +363,12 @@ The service is outside TDC's control, so failures are handled, not hidden:
   rather than hanging the run.
 - A service that **floods** — answering with far more than one value per line — is cut
   off at 64 MB per batch with an error instead of being read into memory to the end.
-- A **source that does not send `X-TDC-Offset` back** stops the run once it takes two
-  batches, even under `empty`: `answered the batch at row 10000 without echoing
+- A **source that does not send `X-TDC-Offset` back** stops a run of more than one batch, at
+  its first answer and even under `empty`: `answered the batch at row 0 without echoing
   X-TDC-Offset`. Every batch after the first would otherwise repeat the first.
 - A **`secret` that cannot be read** — an unset variable, a missing file — stops the run
-  before any request goes out, naming the sequence. Sending the batch unsigned instead
+  before that sequence sends anything, and the message names the sequence. An `http` sequence
+  declared above it may have asked its own service already. Sending the batch unsigned instead
   would be the one outcome the attribute exists to prevent.
 
 ## Proving the request came from TDC
@@ -385,20 +392,34 @@ Two extra headers travel with the request:
 
 ```
 X-TDC-Timestamp: 1786000000
-X-TDC-Signature: hex(HMAC-SHA256(secret, timestamp \n seed \n count \n offset \n total \n body))
+X-TDC-Signature: hex(HMAC-SHA256(secret, method \n path \n timestamp \n seed \n count \n offset \n total \n body))
 ```
 
-Everything that decides the answer is inside the signature — change the body, the count,
-the batch's offset, the seed or the minute and it no longer matches. Verifying it is a few
-lines:
+Everything that decides the answer is inside the signature. Change the path, the body, the
+count, the batch's offset, the seed or the minute, and it no longer matches. Verifying it is
+a few lines:
 
 ```js
+import crypto from 'node:crypto';
+
+const ts = req.headers['x-tdc-timestamp'];
+const total = req.headers['x-tdc-total'];
 const mine = crypto
   .createHmac('sha256', process.env.TDC_HTTP_SECRET)
-  .update(`${ts}\n${seed}\n${count}\n${offset}\n${total}\n${body}`)
+  .update(`${req.method}\n${req.url}\n${ts}\n${seed}\n${count}\n${offset}\n${total}\n${body}`)
   .digest('hex');
-if (mine !== req.headers['x-tdc-signature']) return res.status(401).end();
+if (mine !== req.headers['x-tdc-signature']) return res.writeHead(401).end();
 ```
+
+`method` is always `POST`. `path` is the path and query **exactly as they arrived on the
+request line**: `/hash`, `/v1/score?model=small`. In Node that is `req.url`. Read it from the
+request, never from your own copy of `src=`: before sending, TDC writes every path in one
+form (`%7e` becomes `~`, `'` becomes `%27`, a space becomes `%20`, an empty `?` is dropped),
+because the five HTTP clients would each have changed it differently. A `src` with a `.` or
+`..` segment is refused ([`TDC066`](../reference/errors.md)) for the same reason.
+
+The host and port are not signed. A proxy or port forwarding changes them on the way, and
+the signature would break for no reason.
 
 All five implementations produce the **same** signature for the same request, so one
 service accepts requests from any of them.
@@ -422,22 +443,33 @@ signature anyone could forge.
 - The timestamp is what makes a captured request useless tomorrow — **how strict that
   window is, is your service's decision.** TDC sends its real clock, not the run's
   `--now`, so a config pinned to a past date still works.
+- **The window does not make a request single-use.** Inside it, a captured request can be
+  sent again as often as anyone likes, and every copy makes your service do the work again.
+  If that work is expensive, remember the signatures you have already seen for the length
+  of the window, or limit the request rate.
+- The path is signed, the host is not. One secret can serve every path of one service, but
+  **two services that share a secret accept each other's requests** for the same path. Give
+  each service its own.
+- **Behind a proxy that rewrites the path** (TDC calls `/tdc/hash`, the service sees
+  `/hash`), check the signature against the outside path: your service has to know its
+  prefix.
 - The secret has **no expiry**. A test that runs once a quarter signs correctly with a key
   set months ago, which is why this is a signature and not an expiring token.
 - It does **not hide the contents.** Over plain `http://` the body and reply are visible to
   anyone listening. If real secrets travel through the service, use `https://` as well —
   the two solve different problems.
 - The signature changes every run, because the timestamp does. That has no effect on the
-  data, which was never reproducible for `http` anyway.
+  data.
 
 ## What it does not promise
 
 This is the one generator that trades away guarantees the rest of TDC keeps. State them
 to yourself before reaching for it:
 
-- **Not reproducible.** The service decides the values, so `seed` guarantees nothing and
-  **re-running gives different data**. A config using `http` is never treated as
-  reproducible.
+- **Not reproducible by TDC alone.** The service decides the values, so `seed` guarantees
+  nothing and **a re-run may give different data**. It repeats only when the service computes
+  every value from what TDC sends it — see
+  [Writing a service generator](../guides/writing-a-service.md#reproducibility-what-the-seed-is-for).
 - **Order follows the service**, not the seed.
 - **Your service's pace.** The run is as fast as the service answers — see the
   [warning above](#batches-one-request-per-ten-thousand-rows). Against a public endpoint, a
@@ -453,6 +485,6 @@ to yourself before reaching for it:
 
 ## See also
 
-- [Writing a service generator](../guides/writing-a-service.md) — working services in Node, Python, and Java
+- [Writing a service generator](../guides/writing-a-service.md) — working services in Node, Python, Java, C# and Rust
 - [Generators overview](../generators/overview.md)
 - [Error codes](../reference/errors.md) — `TDC065`–`TDC069`, `TDC284`, `TDC313`, `TDC314`, and the run-time failures

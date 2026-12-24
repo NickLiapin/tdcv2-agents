@@ -38,14 +38,14 @@ with `${{Brand}}`:
 </tdc>
 ```
 
-`./run showroom.tdc`
+`tdcv2 showroom.tdc`
 
 ```
-Honda CR-V
-Toyota Corolla
-Ford Maverick
-Chevrolet Bolt EV
-Nissan Kicks
+Subaru Legacy
+Chevrolet Tahoe
+Chevrolet Trailblazer
+Kia Sorento
+BMW i4
 ```
 
 Every model belongs to its brand. And `common.vehicle.brand` is a **weighted** pack
@@ -63,7 +63,7 @@ look absurd drawn independently — nobody believes in "Korean Falafel":
 <sequence name="Dish" parent="Cuisine"><gen type="template" value="food.dishByCuisine.${{Cuisine}}"/></sequence>
 ```
 
-`./run menu.tdc`
+`tdcv2 menu.tdc`
 
 ```
 Lebanese: Falafel
@@ -85,7 +85,7 @@ others. Here a country (weighted by population) pulls both a capital and a curre
 <sequence name="Currency" parent="Country"><gen type="template" value="geo.currencyByCountry.${{Country}}"/></sequence>
 ```
 
-`./run atlas.tdc`
+`tdcv2 atlas.tdc`
 
 ```
 China — Beijing — Renminbi
@@ -125,18 +125,18 @@ sets ship for car makes, `food.cuisine`, `medical.specialtyCoherent`,
 - **Declare the parent before the child** — TDC materializes
   [sequences](../core-concepts/sequences.md) top to bottom, so `${{Brand}}` reads a
   value that has already been computed. A child that interpolates a field defined
-  _below_ it has nothing to read.
+  _below_ it is refused (`TDC240`).
 - **`parent="Brand"`** links the child to the parent and fixes the order. For a plain
   lookup that's enough; stricter filtering on a _specific_ value (`parent="Brand.Fiat"`)
   is covered in [Hierarchical dependencies](hierarchical-dependencies.md).
 - **Every parent value needs a matching child file**, or the address won't resolve and
   you get an error. That's why the parent list usually holds exactly the values that
   have files (like `common.vehicle.brand`).
-- **Engine.** A config like this always runs on the in-memory engine — it's the only one
-  that resolves an address per row, so memory grows with `count`. This feature is about
-  realistic coherence, not streaming gigabytes; [Which engine runs your
-  config](large-outputs.md#which-engine-runs-your-config) lists this and the five other
-  shapes that route the same way.
+- **Engine.** A config like this streams. The rows that name one address are numbered down
+  the file, and memory does not grow with `count`.
+- **The shares of the child file hold too.** If `tone_warm.txt` is weighted 60/30/10, every
+  hundred rows that name it hold exactly 60, 30 and 10. The hundreds are counted over the
+  rows of one address, not over the whole column.
 
 ## The CSV cousin — `row` + `weight`
 
@@ -153,7 +153,7 @@ line by its real frequency:
 </sequence>
 ```
 
-`./run cities.tdc`
+`tdcv2 cities.tdc`
 
 ```
 Seattle, WA
@@ -182,7 +182,7 @@ That is [`formula`](../generators/formula.md):
 <sequence name="Weight"><gen type="formula" expr="0.75 * Height - 58 + 6 * Noise" decimals="1"/></sequence>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 171.2, 77.5

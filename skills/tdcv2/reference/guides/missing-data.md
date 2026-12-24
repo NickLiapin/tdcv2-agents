@@ -6,8 +6,10 @@ field is just blank. If you only ever test on "perfect" rows, the first null in
 production breaks everything. The `missing` attribute mixes blanks in **on purpose**
 so you can see the failure before your users do.
 
-`missing` is a cross-cutting attribute — it works on **any**
-[`<gen>`](../generators/overview.md), whatever it generates.
+`missing` is a cross-cutting attribute — it works on every
+[`<gen>`](../generators/overview.md) that makes a value of its own. Generators that take their
+value from other columns refuse it (`TDC015`): `formula`, `running`, `stat`, `pool`, and a
+`date` with `of=`.
 
 Example outputs below are illustrative: the exact rows a given `seed` produces
 can shift between core versions, but the behavior the attribute guarantees does
@@ -57,7 +59,7 @@ both columns line up row for row and you see exactly what dropped out:
 <data>full=${{Full}} | holey=${{Holey}}</data>
 ```
 
-`./run cities.tdc (count=8, seed=rec)`
+`tdcv2 cities.tdc (count=8, seed=rec)`
 
 ```
 full=Austin | holey=Austin
@@ -92,7 +94,8 @@ the column name, not by the marker); only what fills the hole changes:
 >
 > `mask=` and `case=` run **after** the hole is filled, so they reshape the marker too:
 > `missing_as="n/a" case="upper"` writes `N/A`. Write the marker as you want it to appear,
-> and if a mask would mangle it, put the formatting on a separate sequence.
+> and if a mask would mangle it, put the formatting on a separate sequence. An empty cell stays empty:
+> there is nothing in it to format.
 >
 
 ```xml
@@ -102,7 +105,7 @@ the column name, not by the marker); only what fills the hole changes:
 </sequence>
 ```
 
-`./run cities.tdc (missing_as=NULL)`
+`tdcv2 cities.tdc (missing_as=NULL)`
 
 ```
 full=Austin | holey=Austin
@@ -137,7 +140,7 @@ in place, `[]` is a hole. Three columns, 20 rows:
 <data>0.1:[${{A}}]  0.3:[${{B}}]  0.6:[${{C}}]</data>
 ```
 
-`./run rates.tdc (count=20, seed=demo)`
+`tdcv2 rates.tdc (count=20, seed=demo)`
 
 ```
 0.1:[X]  0.3:[X]  0.6:[]
@@ -170,14 +173,14 @@ rather than hitting it. Over 20,000 rows it lands much closer.
 
 ## Missing across several fields
 
-`missing` **combines with anything** — a plain range, a
+`missing` combines with a plain range, a
 [`template`](../generators/template.md), a [`regex`](../generators/regex.md)
 pattern, a statistical distribution. Here's a record built from three fields: a
 name (no blanks), a phone (`missing="0.3"`, marker `N/A`), and an income
 (`missing="0.25"`, with the default empty marker):
 
 ```xml
-<env count="8" seed="demo">
+<env count="8" seed="s">
   <sequence name="Name">   <gen type="template" value="person.male.firstName"/></sequence>
   <sequence name="Phone">  <gen type="regex" value="\+1 \(555\) [0-9]{3}-[0-9]{4}" missing="0.3" missing_as="N/A"/></sequence>
   <sequence name="Income"> <gen type="number" value="30000..90000" missing="0.25"/></sequence>
@@ -186,21 +189,21 @@ name (no blanks), a phone (`missing="0.3"`, marker `N/A`), and an income
 <data>${{Name}} | phone: ${{Phone}} | income: ${{Income}}</data>
 ```
 
-`./run record.tdc (count=8, seed=demo)`
+`tdcv2 record.tdc (count=8, seed=s)`
 
 ```
-Richard | phone: +1 (555) 226-8995 | income: 38370
-David | phone: +1 (555) 067-4473 | income: 70315
-Joseph | phone: N/A | income: 41008
-William | phone: N/A | income: 85063
-John | phone: +1 (555) 528-7933 | income: 
-Michael | phone: +1 (555) 140-4007 | income: 48334
-James | phone: N/A | income: 46153
-Robert | phone: N/A | income: 33986
+Cody | phone: +1 (555) 089-7092 | income: 36224
+Patrick | phone: N/A | income:
+Kayden | phone: +1 (555) 282-4014 | income: 31892
+Michael | phone: N/A | income: 81167
+Harold | phone: +1 (555) 875-8296 | income: 48098
+Joshua | phone: +1 (555) 280-1932 | income:
+Donnie | phone: +1 (555) 921-5736 | income:
+Louis | phone: +1 (555) 807-0083 | income: 54117
 ```
 
-Some rows have `N/A` for the phone; row 5 has an empty income (the default marker
-is nothing at all). The blanks in the two fields are **independent**: a hole in
+Rows 2 and 4 have `N/A` for the phone; rows 2, 6, and 7 have an empty income (the default
+marker is nothing at all). The blanks in the two fields are **independent**: a hole in
 one column tells you nothing about the other.
 
 ## Which rows may go missing — `missing_when`
@@ -236,7 +239,7 @@ your pipeline is most likely to get wrong.
 </sequence>
 ```
 
-`./run mar.tdc (count=8, seed=ages)`
+`tdcv2 mar.tdc (count=8, seed=ages)`
 
 ```
 age: 66 | income: 33520
@@ -265,7 +268,7 @@ what the blank would have hidden. It is a name the language provides, like
 </sequence>
 ```
 
-`./run mnar.tdc (count=8, seed=mnar)`
+`tdcv2 mnar.tdc (count=8, seed=mnar)`
 
 ```
 income: NULL
@@ -297,16 +300,15 @@ blanked cell has no spike left to label.
 - **Not with `repeat=`.** A repeated cell holds several values on one row and the
   condition asks about one; rather than guess which reading you meant, the
   combination is refused.
-- **Both engines.** The condition is evaluated per row against the same column
-  reader both engines use, so a streamed run and an in-memory one produce the same
-  file.
+- **Every engine.** The condition is evaluated row by row, so a streamed run and an
+  in-memory one produce the same file.
 
 ## Details
 
 - **Deterministic.** The same `seed` produces the same blanks — see
   [Determinism & proportions](../core-concepts/determinism.md). One "holey"
   dataset reproduces byte for byte, run after run.
-- **Both engines, any volume.** Blanks are decided by row number, so memory
+- **Every engine, any volume.** Blanks are decided by row number, so memory
   doesn't grow with the dataset — see
   [Large outputs & streaming](large-outputs.md).
 - **`missing="0"`** means no blanks at all — exactly as if the attribute weren't

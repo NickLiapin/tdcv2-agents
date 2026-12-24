@@ -23,7 +23,7 @@ writeFileSync(join(project, 'orders.tdc'), readFileSync(join(here, 'fixtures', '
 
 const client = new Client({ name: 'smoke', version: '0' });
 await client.connect(new StdioClientTransport({
-  command: process.execPath, args: [join(serverRoot, 'src', 'cli.mjs')], cwd: project, // as `npx -y tdcv2-mcp@0.4.0` starts it
+  command: process.execPath, args: [join(serverRoot, 'src', 'cli.mjs')], cwd: project, // as `npx -y tdcv2-mcp@0.7.0` starts it
   env: { ...process.env, TDCV2_ENGINE: process.env.TDCV2_ENGINE ?? ownEngine }, // another engine: TDCV2_ENGINE=<package folder>
 }));
 
@@ -70,7 +70,7 @@ say(a?.row === 1 && a.says === 'every amount is large' && a.condition === 'Amoun
 
 const wr = await call('tdc_generate', { path: 'orders.tdc', output: 'out/orders.csv' });
 const sha = existsSync(join(project, 'out', 'orders.csv')) ? createHash('sha256').update(readFileSync(join(project, 'out', 'orders.csv'))).digest('hex') : '';
-say(sha === '7dc88c467c941935841bc846b4a5f7e0ab0fdccf09a39507d27bf12ec42b4fc2', 'generate: output written, same bytes as the CLI on every OS');
+say(sha === '8fc33f995939b460ca9c849ea3989be7167b4c868cab1dd0194f81293c24b3b0', 'generate: output written, same bytes as the CLI on every OS');
 say(/shipped 700, pending 200, cancelled 100/.test(text(wr)), 'generate: the answer carries the per-column summary');
 const failInto = await call('tdc_generate', { config: ASSERT, output: 'out/orders.csv' });
 say(/out\/orders\.csv (is as it was before|was emptied|was left with)/.test(text(failInto)), `generate: a failed run says what happened to the file — "${text(failInto).split('\n').at(-1)}"`);
@@ -118,7 +118,7 @@ say(text(pt).includes('books.author_id → authors.id: 1 of 2 not found'), 'peek
 const pr = await client.getPrompt({ name: 'tdcv2_guide' });
 say(pr.messages?.[0]?.content?.text?.includes('# TDCv2'), 'prompt: tdcv2_guide');
 const rs = await client.readResource({ uri: 'tdcv2://from-code' });
-say(rs.contents?.[0]?.text?.includes('5 Robert 84'), 'resource: tdcv2://from-code');
+say(rs.contents?.[0]?.text?.includes('5 Derrick 35'), 'resource: tdcv2://from-code');
 
 // Another language: the search says to install it, tdc_pack_add does (init first, in a project
 // without a pack store), and the same server then finds the pack and generates from it.

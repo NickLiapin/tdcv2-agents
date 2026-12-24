@@ -45,7 +45,7 @@ Emma,Brown,emma.brown@example.com,Seattle
 Run any config the same way:
 
 ```bash
-./run example.tdc --data-path ./data
+tdcv2 example.tdc --data-path ./data
 ```
 
 ## A plain list — one line, one value
@@ -63,7 +63,7 @@ one value:
 <data>${{City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Denver
@@ -73,8 +73,9 @@ Denver
 Austin
 ```
 
-Lines are chosen uniformly at random, repeats included (`Denver` came up twice). Empty
-lines are skipped. For strict file order instead of random picks, add
+Every line gets an equal share: five lines come out 20 times each in every 100 rows, in
+shuffled order. A short run is a sample of that, so a line can repeat (`Denver` came up
+twice). Empty lines are skipped. For strict file order instead, add
 `order="sequential"` — it emits the lines in exactly the order they appear in (see
 [Masks & case](masks-and-case.md)).
 
@@ -93,7 +94,7 @@ Name the column from the header line:
 <gen type="file" src="@data/users.csv" column="email"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -117,7 +118,7 @@ Address the column by position instead. `column="2"` is the **second** column
 <gen type="file" src="@data/users.csv" column="2" header="true"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Johnson
@@ -127,15 +128,15 @@ Smith
 Brown
 ```
 
-The same file with `column="3"` reads the third column, `email` — the same data as
-`column="email"`, just addressed by position rather than by name.
+The same file with `column="3" header="true"` reads the third column, `email` — the same
+data as `column="email"`, just addressed by position rather than by name. Without
+`header="true"` the word `email` itself is one of the values.
 
 ### Common mistakes
 
-Off-by-one and delimiter slips fail loudly rather than silently, so they're easy to
-spot:
+A column that does not exist stops the run and says which one:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 column="0"  ->  error[TDC062]: file generator: CSV column "0" was not found in the header row
@@ -146,14 +147,15 @@ column="9"  ->  error[TDC062]: file generator: CSV column "9" is past the last c
   column name `0`, which isn't in the header.
 - A number past the last column (`column="9"` on a four-column file) has no cells to
   read.
-- If the file's separator isn't a comma, set the delimiter (below) — otherwise the
-  whole line lands in a single cell and no column is ever found.
+- If the file's separator isn't a comma, set the delimiter (below). Without it the whole line
+  lands in a single cell. A column name, or any number above 1, then fails; `column="1"` does
+  **not** fail, it returns whole lines.
 
 ## The delimiter — commas, semicolons, tabs
 
 **Use it when** the export isn't comma-separated. Spreadsheets often save with a
-semicolon or a tab. If you leave it unset, TDC splits on commas, finds no cells, and
-treats the whole line as one field — so the column is never found. Set
+semicolon or a tab. If you leave it unset, TDC looks for commas, finds none, and
+treats the whole line as one field. Set
 [`delimiter`](../generators/file.md) to match the file. Here are the same users saved
 with semicolons, as `data/users_semicolon.csv`:
 
@@ -167,7 +169,7 @@ Emma;Brown;emma.brown@example.com;Seattle
 
 Without `delimiter`, TDC assumes a comma and can't find the `email` column:
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 error[TDC062]: file generator: CSV column "email" was not found in the header row
@@ -180,7 +182,7 @@ With `delimiter="semicolon"` (or `delimiter=";"`) the cells split correctly:
 <gen type="file" src="@data/users_semicolon.csv" column="email" delimiter="semicolon"/>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 john.smith@example.com
@@ -214,7 +216,7 @@ Smith's last name, James in the wrong city):
 <data>${{User.First}} ${{User.Last}} — ${{User.City}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Mary Smith — Denver
@@ -235,7 +237,7 @@ line, and each column reads its own cell from it. The records hold together:
 </sequence>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Mary Johnson — Denver
@@ -256,9 +258,11 @@ number of rows).
 **Use it when** the linked line should be picked by a real frequency rather than
 uniformly — an item at its actual sales rate, with its own price and category coming
 along for the ride. Add [`weight="column"`](../generators/file.md) to one field of the
-group and the line is drawn by a weighted quota from that column (exact, like a
-[`percent`](../generators/text.md) split), while the other fields still read from the
-same chosen line. Say `data/catalog.csv` looks like this:
+group and the line is drawn by a weighted quota from that column, while the other fields
+still read from the same chosen line. Like a [`percent`](../generators/text.md) split, the
+quota is exact over a window of rows; with real-world counts that window is usually longer
+than the run, and each row then behaves like a weighted draw
+([how long the window is](../generators/file.md#weighted-rows--row--weight)). Say `data/catalog.csv` looks like this:
 
 ```text
 name,category,price,sales
@@ -277,7 +281,7 @@ Backpack,Bags,45.00,80
 <data>${{Item.Name}} | ${{Item.Cat}} | ${{Item.Price}}</data>
 ```
 
-`./run example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data`
 
 ```
 Coffee | Drinks | 4.50
@@ -300,11 +304,10 @@ See [Coherent & relational data](coherent-data.md) for the full picture.
   block has no generators, so the question never comes up there.
 - `row` requires [`column`](../generators/file.md) — it's a CSV feature, not something
   a plain text list can use.
-- The same `row` key across **different sources** links them PROPORTIONALLY, not by line
-  number. The key is one draw per row, and each file scales it to its own length — so an
-  8-line file at its line 8 pairs with a 4-line file at its line 4, and its line 2 pairs
-  with line 1. Two files of the same length line up exactly; two of different lengths stay
-  in step but not in lockstep. If you need line-for-line, put the columns in one file.
+- One `row` key links columns of **one** file. The same key over two files is refused with
+  [`TDC298`](../reference/errors.md). To keep columns together, put them in one file.
+- Give every column on a link the same `delimiter` and the same `header`; otherwise the cells
+  can come from different lines.
 
 ## A file of measurements — `read="quantile"`
 
@@ -341,7 +344,7 @@ a field the way RFC 4180 requires:
 <data>${{Id}},${{Name | csv}},${{Category}}</data>
 ```
 
-`./run example.tdc`
+`tdcv2 example.tdc`
 
 ```
 7,"Knife set, 3 pcs",Kitchen

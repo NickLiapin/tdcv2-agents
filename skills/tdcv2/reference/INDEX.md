@@ -1,17 +1,18 @@
 # TDCv2 reference — index
 
-Built from the engine's docs at v0.4.0 (2026-11-09); they say they cover TDC 0.4.0 (updated 9 November 2026).
+Built from the engine's docs at v0.7.0 (2026-12-23); they say they cover TDC 0.7.0 (updated 23 December 2026).
 Open a page with the Read tool: `reference/<path>`. Pages link to each other by relative path.
 For another engine version (the one the project itself uses), the same page of that version:
 `https://raw.githubusercontent.com/NickLiapin/tdcv2/v<version>/docs/<path>`. What `check` says beats any page.
 For data-pack addresses, run `scripts/find-packs.mjs` — it reads what is installed.
 
-- `intro.md` — **Introduction.** TDC generates internally consistent test data. Within each row, names match gender categories, cities belong to the correct countries, and diagnoses fit patient profiles. Run TDC again with the same seed and core version, and it produces the same rows, byte for byte.
+- `intro.md` — **Introduction.** A synthetic test-data generator. The fields in a row agree with each other, shares are exact, and every run gives the same file. Describe the rows in a short config, and get CSV, JSON, SQL, HL7, Parquet, or any text format you define. One config gives the same result in TypeScript, Python, Java, C#, and Rust.
 - `whats-new.md` — **What's new.** What changed in TDC that you can see — a new command or flag, a new check, something that now works differently — newest first, each with a link to where the docs explain it now. Changes inside the engine that alter nothing you write or read are left out; every change is in the changelog.
 
 ## Getting Started
 
 - `getting-started/installation.md` — **Installation.** TDC targets five ecosystems — npm (Node.js / TypeScript), pip (Python), Maven (Java), NuGet (.NET) and Cargo (Rust) — all producing byte-for-byte identical output from the same config, seed, version and output mode (see Determinism & proportions).
+- `getting-started/ways-to-use.md` — **Ways to use TDC.** TDC is a library first. Called from code, a run gives you rows as objects in your own language, not a file. Writing a file is one of the things you can do with those rows.
 - `getting-started/quick-api.md` — **Quick API — one value at a time.** Sometimes you don't want a dataset. You want a surname, here, on this line of a test — the job a faker library does. TDC answers that from the same data packs its configs draw on, so the name in your unit test and the name in your million-row fixture come from one list.
 - `getting-started/first-data.md` — **Your first dataset.** You describe what a row is made of, and the engine builds as many rows as you ask for. The same seed always returns the same output, and the shape of that output — plain text, CSV, JSON, SQL — is yours to define with a row template.
 - `getting-started/editor-support.md` — **Editor support.** The npm package ships two executables. tdcv2 generates data; tdcv2-lsp is a language server that gives any LSP-speaking editor live error checking, completion, hover, go-to-definition, find-references, rename and formatting for .tdc files.
@@ -28,7 +29,8 @@ For data-pack addresses, run `scripts/find-packs.mjs` — it reads what is insta
 - `core-concepts/configuration.md` — **Configuration structure.** Every TDC config is a single <tdc> root element. It holds two things: an optional <env> (generation parameters, sequences, and fixtures) and a required <block> (the layout of each output record).
 - `core-concepts/sequences.md` — **Sequences.** A <sequence> declares a named column of values, count rows long. Think of it as a finished column that exists before rendering starts: the generator fills every row, and as each output row is rendered you pull a value out by name, either with interpolation ${{Name}} or inside an if condition.
 - `core-concepts/output-formatting.md` — **Output & formatting.** Once you've declared your data as sequences, the output block turns it into text in whatever shape you want: CSV, JSON, SQL, a log line, a config file. It's three nested tags — <block> → <line> → <data> — plus interpolation and a few optional pieces (fixtures, filters, conditions).
-- `core-concepts/determinism.md` — **Determinism & proportions.** Two properties make TDC's data trustworthy: the same seed reproduces the same data byte for byte, and every share comes out at its exact proportion. The promise is precise about what has to match — the same config, the same seed, the same core version and the same output mode.
+- `core-concepts/determinism.md` — **Determinism & proportions.** Two properties make TDC's data trustworthy: the same seed reproduces the same data byte for byte, and every share you declare comes out exact — 60% is 60 rows in every 100. The promise is precise about what has to match — the same config, the same seed, the same core version and the same output mode.
+- `core-concepts/engines.md` — **Three engines.** TDC can build data in three ways. You don't have to choose: TDC reads the config and takes the one that fits. The same config goes to the same engine on every machine and in all five languages.
 
 ## Generators
 
@@ -54,6 +56,8 @@ For data-pack addresses, run `scripts/find-packs.mjs` — it reads what is insta
 - `pools/overview.md` — **Overview.** A generator produces a value. A sequence is a column of those values. That covers most of what a config needs — and then it runs into a wall.
 - `pools/filter.md` — **Narrowing with filter.** Without filter, a row draws from the whole pool. With it, a row draws only from the members the expression accepts.
 - `pools/linking.md` — **Linking pools together.** One pool gives a row a coherent record. Several pools give a row a coherent world: clinics that exist, doctors who work at one of them, nurses who work alongside those doctors. This page is about how the pieces connect.
+- `pools/per-row.md` — **A pool for every row.** An order has lines, a patient has visits, a customer has addresses. Each of those is a record that owns a list of records, and each record in the list has several fields: a product, a quantity and a price; a date, a doctor and a diagnosis.
+- `pools/per-group.md` — **A pool for a group of rows.** A per-row pool belongs to one row. Some lists belong to a group of rows instead: the doctors on duty on a given day, the stock on the shelf until the next delivery. Every patient seen on Monday is seen by one of Monday's doctors, and every sale until the next delivery comes off the same shelf.
 
 ## Constructs
 
@@ -87,15 +91,15 @@ For data-pack addresses, run `scripts/find-packs.mjs` — it reads what is insta
 - `guides/anomalies.md` — **Anomalies & outliers.** Use it when you're building test data for an anomaly detector, a monitoring alert, or an outlier-robust model — anything that has to notice values sitting far outside the normal range. Real data always has a few: a stuck sensor, a fat-finger entry, a suspicious transaction.
 - `guides/missing-data.md` — **Missing data.** Use it when you need to test how your code copes with holes. Real data is almost never complete: a phone number was never entered, an income went missing, a field is just blank. If you only ever test on "perfect" rows, the first null in production breaks everything. The missing attribute mixes blanks in on purpose so you can see the failure before your users do.
 - `guides/typed-output-parquet.md` — **Typed output & Parquet.** Use it when the file is headed for analysis — pandas, DuckDB, Spark, a data warehouse — and you need it to carry real column types and a real NULL, not just text that a reader has to guess at. Name your <data> columns, give the output a .parquet name, and TDC writes a binary, typed file — no external libraries, no extra flags.
-- `guides/large-outputs.md` — **Large outputs & streaming.** By default, TDC generates straight to disk. Memory does not grow with the row count: each row is computed on the fly from its number rather than stored in an array, so the practical limit is disk space and time, not RAM. This needs no setup — it is how an ordinary run already behaves. A handful of config shapes are the exception and are listed in Which engine runs your config.
+- `guides/large-outputs.md` — **Large outputs & streaming.** By default, TDC generates straight to disk. Memory does not grow with the row count: each row is computed on the fly from its number rather than stored in an array, so the practical limit is disk space and time, not RAM. This needs no setup — it is how an ordinary run already behaves. The exceptions are the shapes in the table under Which engine runs your config.
 - `guides/writing-a-service.md` — **Writing a service generator.** The http generator lets a service you wrote decide values. This page is the other half: how to write that service, in any of five languages, so that it is fast, correct, and reproducible. Reproducibility is the one that takes deliberate work, because a service is free to answer differently every time it is asked.
-- `guides/performance.md` — **Performance.** How long a run takes, and how much memory it wants. Every number here was measured on one machine by running the five published command lines against the same config — not estimated, not remembered from a previous version.
-- `guides/signals-from-formulas.md` — **Signals from formulas.** Most columns in a config are drawn: a name from a pack, a number from a range, a date from a window. A signal is different. Its value at any instant is not a choice — it follows from where you are in time. That makes it a job for <gen type="formula">, and it is the one construct that can produce a shape rather than a bag of values.
+- `guides/performance.md` — **Performance.** How long a run takes, and how much memory it wants. Every number here was measured on one machine by running the five command lines against the same config, not estimated.
+- `guides/signals-from-formulas.md` — **Signals from formulas.** Most columns in a config are drawn: a name from a pack, a number from a range, a date from a window. A signal is different. Its value at any instant is not a choice — it follows from where you are in time. When you can write that shape as arithmetic, it is a job for <gen type="formula">. For a ready-made trend, season, and noise use timeseries, and for a curve you would rather draw, pattern.
 
 ## Data Packs
 
 - `data-packs/overview.md` — **Overview.** A data pack is a self-describing file holding a list of values (first names, last names, colors, anything) that TDC picks up automatically and exposes at a short dotted address. You add new data without touching code — just drop a file into a data folder.
-- `data-packs/installing-packs.md` — **Installing packs.** Names, cities, states, companies, and other lists are data packs. They ship separately from the engine, so updating the library never overwrites your data, and heavy sets don't bloat every install. A sensible default set is bundled (the top 1000 first names, for instance); the full and extra sets are fetched on demand with tdcv2 pack.
+- `data-packs/installing-packs.md` — **Installing packs.** Names, cities, states, companies, and other lists are data packs. They ship separately from the engine, so updating the library never overwrites your data, and heavy sets don't bloat every install. Three sets come with the program — common, en and usa; every other language and country is fetched on demand with tdcv2 pack.
 - `data-packs/writing-your-own.md` — **Writing your own.** The simplest pack is a plain file, one value per line, addressed by its path (see Overview). From there, a header unlocks weighted lists, external files, and small generators — all without touching engine code, and all safe to share, since a pack is never more than data or a parsed, sandboxed DSL.
 
 ## Reference
@@ -108,7 +112,7 @@ For data-pack addresses, run `scripts/find-packs.mjs` — it reads what is insta
 - `reference/builtins.md` — **Built-ins.** TDC creates a few sequences automatically — they're available without being declared in <env>. By convention their names start with an underscore. Use them in interpolation (${{count}}) and in if expressions (if="first").
 - `reference/identifiers.md` — **Identifier catalog.** Use it when you need a technical identifier that has to look real and pass a format check — a UUID, an email, an IBAN, a payment-card number, a checksummed tax or document number — without inventing it by hand or copying a real one. Every path on this page is a value for type="template"; the value attribute is a dotted path that picks which identifier you get.
 - `reference/errors.md` — **Error codes.** Every diagnostic TDC can raise, listed by code. Look one up when a run stops and the message alone isn't enough.
-- `reference/expressions.md` — **Expressions.** The little language with four homes, all reading the same way:
+- `reference/expressions.md` — **Expressions.** One small language, read the same way everywhere it is used:
 - `reference/comparison.md` — **Comparison and truth.** Everything a TDC config produces is text. A <gen type="number"> produces the text 42, a data pack produces the text Miller, and every built-in is text as well. Nothing carries a type alongside it, because nothing needs one: text is what lands in the CSV file at the end.
 
 ## Language Bindings
@@ -119,3 +123,4 @@ For data-pack addresses, run `scripts/find-packs.mjs` — it reads what is insta
 - `bindings/csharp.md` — **C#.** The .NET package reads the same .tdc config and, for the same seed, produces the same output as the TypeScript, Python, Java and Rust implementations — byte for byte, on all three engines and in Parquet.
 - `bindings/rust.md` — **Rust.** The crate reads the same .tdc config and, for the same seed, produces the same output as the TypeScript, Python, Java and C# implementations — byte for byte, on all three engines and in Parquet.
 - `bindings/same-names.md` — **The same names everywhere.** The five packages are one library with five front ends, and the object a finished run hands back answers to the same names in all of them — spelled each language's own way, meaning exactly the same thing.
+- `whats-new-archive.md` — **What's new: earlier versions.** What changed in versions 0.1.0 to 0.3.7, newest first. Newer versions are on the What's new page.

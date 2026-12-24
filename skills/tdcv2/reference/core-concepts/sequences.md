@@ -9,8 +9,9 @@ rendered you pull a value out by name, either with
 That is the **logical** model, and everything on this page follows from it. Whether the
 column is really held in memory is a separate question the engine answers for you: the
 default engine computes each value from its row number as the row streams past and never
-holds the column at all, while `mode="memory"` and the object API do build the array. The
-values are the same either way — see [Large outputs](../guides/large-outputs.md).
+holds the column at all, while `mode="memory"` does build the array. The values are the same
+either way, apart from combinations kept unique by `uniq` — see
+[Determinism & proportions](determinism.md#seed--reproducible-randomness).
 
 Sequences live in `<env>`, right next to `count` and `seed`. The row layout (in
 `<block>`) never generates anything itself — it only reads the columns your sequences
@@ -34,8 +35,8 @@ can differ between core versions.
 | `parent`  | no       | Restricts this sequence to a subset of rows. Syntax: `Parent.Value` |
 | `comment` | no       | A free-text note; ignored by the engine                             |
 
-Every sequence needs at least one [`<gen>`](../generators/overview.md) child — that's
-what produces the actual values.
+A sequence needs at least one [`<gen>`](../generators/overview.md) child, which produces the
+actual values, or a [`<compute>`](../compute/overview.md), which calculates them.
 
 ## A simple sequence
 
@@ -55,14 +56,14 @@ the layout. Declare it once in `<env>`, then read it with `${{City}}`:
 </tdc>
 ```
 
-`./run city.tdc (count=5, seed=demo)`
+`tdcv2 city.tdc (count=5, seed=demo)`
 
 ```
 Denver
 Austin
-Boston
 Denver
-Boston
+Austin
+Denver
 ```
 
 By default the values are picked **randomly** from the list, and the
@@ -85,10 +86,10 @@ exact proportions:
 ```
 
 Over `count=100` that gives you exactly 60 `Male` and 40 `Female` — `percent` is an
-exact split across the run, not a per-row probability. See
+exact split in every 100 rows, not a per-row probability. See
 [Determinism & proportions](determinism.md) for how it's enforced.
 
-`./run gender.tdc (count=100)`
+`tdcv2 gender.tdc (count=100)`
 
 ```
 Male     60
@@ -109,7 +110,7 @@ between them:
 </sequence>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 Robert Williams
@@ -117,12 +118,20 @@ James Johnson
 John Smith
 ```
 
-`${{FullName}}` is one value, so it goes into a card, a CSV column or a Parquet
+`${{FullName}}` is one value, so it goes into a record, a CSV column or a Parquet
 column as it stands — there is nothing to join at the output.
+
+The text in such a `<data>` is taken as written, braces included: `${{…}}` is filled in
+only in the `<data>` of a `<line>` or of a `<case>`. `check` warns when it finds one here
+(`TDC326`). To build a value from another column — an email from a first name — use a
+[`<compute>`](../compute/overview.md) sequence, or write the parts side by side in the line:
+`<data>${{FirstName}}.${{N}}@mail.com</data>`.
 
 Named and unnamed `<gen>`s can share one body. The unnamed ones build the
 sequence's own value; a named one is a field beside it, reached as
-`${{Name.Field}}` and contributing nothing to the concatenation.
+`${{Name.Field}}` and contributing nothing to the concatenation. Text works the same way:
+with every `<gen>` named and `<data>-</data>` beside them, the text is the sequence's value,
+and an empty `<data></data>` adds nothing.
 
 ## A compound sequence
 
@@ -144,7 +153,7 @@ Refer to the fields with a dot:
 <line><data>${{Person.FirstName}} ${{Person.LastName}}, age ${{Person.Age}}</data></line>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
 James Anderson, age 34
@@ -154,8 +163,7 @@ Michael Brown, age 27
 
 ### A constant field
 
-A `<data>` with a `name` is a **constant field** — and, unlike a one-value
-generator, it costs **no draw**:
+A `<data>` with a `name` is a **constant field**: the same text on every record:
 
 ```xml
 <sequence name="Row">
@@ -164,21 +172,22 @@ generator, it costs **no draw**:
 </sequence>
 ```
 
-`${{Row.source}}` is `import-2026` on every record.
+`${{Row.source}}` is `import-2026` on every record. A constant field can stand in any
+sequence, one with [`if=` branches](#a-conditional-sequence) included. Its name is read
+without the spaces around it, and `<data name="note"/>` is a constant field with empty text.
 
 > [!TIP]
 > **Why not `<gen type="text" value="import-2026"/>`**
 >
-> It produces the same value and still takes one draw per row, so dropping it into
-> an existing config shifts **every column declared after it**. A named `<data>`
-> takes none, which makes it the only way to add a constant to a config someone is
-> already using.
+> For this text both give the same column, and neither moves any other column. The difference
+> is that `value=` is a **list**: `value="Paris, France"` is two values, and each record gets
+> one of them. A `<data>` takes its text as written, commas and spaces included.
 
 ### Compound rules
 
 - A `<gen>` with a `name` is a **field**; one without is part of the sequence's own
   value (see [a composed sequence](#a-composed-sequence) above). A body where every
-  `<gen>` is named is a compound and has no value of its own.
+  `<gen>` is named, with no text beside them, is a compound and has no value of its own.
 - Field names must be **unique** within the sequence (error `TDC111` on a duplicate).
 - All the fields share the **same
   [`parent`](../guides/hierarchical-dependencies.md) filter**. If a parent is set,
@@ -218,7 +227,7 @@ Because the branches are tested top to bottom, `Age < 65` only ever sees rows th
 already failed `Age < 18`, so it effectively means "18–64". You read the result by
 sequence name, `${{AgeGroup}}`:
 
-`./run agegroup.tdc`
+`tdcv2 agegroup.tdc`
 
 ```
 14  Minor
@@ -230,6 +239,56 @@ sequence name, `${{AgeGroup}}`:
 
 A conditional sequence is still a single column — you read it as `${{AgeGroup}}`, just
 like a simple one. The extra `<gen>` tags only decide _which_ value fills each row.
+
+So nothing beside the branches joins the value: a bare `<data>` there would belong to none of
+them, and `check` refuses it (`TDC327`). Text around the chosen value goes in the line that
+prints it, `<data>Group: ${{AgeGroup}}</data>`; text that differs per branch is a
+[`<mix>`](../constructs/mix.md) or a [`<switch>`](../constructs/switch.md) case.
+
+A named `<data>` is a [constant field](#a-constant-field) here as in any sequence. It is not
+part of the value, and it holds its text on every row, whichever branch fired:
+
+```xml
+<sequence name="AgeGroup">
+    <data name="scheme">who-2024</data>
+    <gen if="Age < 18" type="text" value="Minor"/>
+    <gen               type="text" value="Adult"/>
+</sequence>
+```
+
+`${{AgeGroup}}` is `Minor` or `Adult`; `${{AgeGroup.scheme}}` is `who-2024` on every row.
+
+[`parent=`](#dependent-sequences-parent) works here as on any sequence: on a row outside the
+parent's rows no branch fires, the fallback included, and the value and its constant fields
+are empty.
+
+**A share inside a branch** is counted over the rows that branch takes, not over the whole
+file. Here exactly one male record in five gets `SPECIAL`:
+
+```xml
+<sequence name="Gender"><gen type="text" value="Male,Female" percent="50,50"/></sequence>
+
+<sequence name="Tag">
+    <gen if="Gender.Male" type="text" value="SPECIAL,ordinary" percent="20,80"/>
+    <gen                  type="text" value="other"/>
+</sequence>
+```
+
+Over 200 rows:
+
+```text
+ 20  Male SPECIAL
+ 80  Male ordinary
+100  Female other
+```
+
+A weighted choice `(?%{…})` in `advanced_regex` inside a branch is counted the same way.
+
+The condition can be one value of a list, `Age > 60`, two columns at once, or no `if=` at all:
+the share is exact in every hundred rows the branch takes, and the run streams.
+
+A `<gen>` beside `if=` branches takes no `name=` (`TDC015`): the sequence has one value, the
+branch that fired, not a field per branch.
 
 ## Dependent sequences (`parent`)
 
@@ -283,15 +342,15 @@ gets its own grouped entity, and the male subset carries an extra `Rank` field:
 </block>
 ```
 
-`./run ranks.tdc (count=6, seed=demo)`
+`tdcv2 ranks.tdc (count=6, seed=demo)`
 
 ```
-F: Mary Johnson
-M: John Williams (Private)
-F: Patricia Williams
-F: Elizabeth Smith
-M: James Johnson (Captain)
-M: Robert Smith (Private)
+F: Hannah Weaver
+M: Brad Haynes (Captain)
+F: Kelly Maldonado
+M: Preston Salgado (Private)
+F: Lillie Villa
+M: Jeffrey White (Captain)
 ```
 
 What this guarantees:
@@ -299,20 +358,18 @@ What this guarantees:
 - All three `Male.*` fields materialize **only** on the male rows and stay empty on the
   female ones (and vice versa).
 - `Male.Rank` is split `70% Private, 30% Captain` **within the male subset** — the
-  percentages are measured against the number of men, not the total `count`.
+  percentages are measured against the number of men, not the total `count`. The split
+  is exact in every 100 men; the three men above are a sample of it, and at
+  `count="200"` the 100 men hold exactly 70 `Private` and 30 `Captain`.
 
 ## Determinism & field order
 
-The fields of a compound sequence are materialized **in declaration order**, and each
-`<gen>` draws from the [PRNG](determinism.md) independently. That has one consequence
-worth remembering:
-
-**Swapping two `<gen name="…">` tags changes the output at the same seed.** The first
-field now drains a different slice of the random stream, so every field after it shifts
-too.
+A field's value comes from the [seed](determinism.md), the field's name and the row number.
+Its place among the other fields takes no part, so **swapping two `<gen name="…">` tags, or
+adding one more, leaves the values as they were**:
 
 ```xml
-<!-- These two produce DIFFERENT values at the same seed -->
+<!-- These two produce THE SAME values at the same seed -->
 <sequence name="Person">
     <gen name="FirstName" type="template" value="person.male.firstName"/>
     <gen name="Age"       type="number"   value="18..60"/>
@@ -324,9 +381,12 @@ too.
 </sequence>
 ```
 
-If you need byte-identical output across runs, **settle on a field order and leave it
-alone** once you've committed to a seed. For more on what the seed does and doesn't
-guarantee, see [Determinism & proportions](determinism.md).
+**The name does take part.** Rename a field or the sequence, and its values change. The order
+matters in two places: among the **unnamed** `<gen>`s of
+[a composed sequence](#a-composed-sequence), which are told apart by their position, and
+inside [`<distinct>`](../constructs/unique-values.md), where the later field is the one drawn
+again when two are equal. For more on what the seed does and doesn't guarantee, see
+[Determinism & proportions](determinism.md).
 
 ## Related value sources
 

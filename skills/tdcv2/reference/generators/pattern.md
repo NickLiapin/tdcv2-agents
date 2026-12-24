@@ -49,8 +49,8 @@ single line with `points`, or a band with `upper` / `lower`:
 | `y_range`         | **Required.** `min..max` — what the drawing's canvas floor and ceiling become                                   |
 | `fit`             | `low..high` — where a drawing read from `src` lands ([below](#fit--where-a-drawing-from-a-file-lands))          |
 | `interp`          | `linear` (default) / `smooth` / `step` — how the line behaves between points                                    |
-| `spread`          | Randomize every row by ±N in `y_range` units (default `0` — an exact line)                                      |
-| `ink_threshold`   | `0..1` — how dark a PNG pixel must be to count as ink (default `0.5`)                                           |
+| `spread`          | Randomize every row by ±N in `y_range` units, never past its ends (default `0` — an exact line)                 |
+| `ink_threshold`   | Between `0` and `1` — how dark a PNG pixel must be to count as ink (default `0.5`)                              |
 | `decimals`        | Digits after the decimal point (default `0`)                                                                    |
 
 ## `src` — the picture is the config
@@ -90,7 +90,7 @@ as part of the drawing.
 Run it for 40 rows and plot the result against the drawing. The green dots are the
 generated values; the orange line is the picture:
 
-*Every row lands exactly on the stroke — a single line carries no randomness at all.*
+*Every row lands exactly on the stroke — it is one pixel thick, so there is no randomness at all.*
 
 - **drawn** — the line drawn in the file
 - **made** — generated values (40 rows)
@@ -126,9 +126,12 @@ first mark it meets, and **from the bottom up** to the first mark it meets.
 - **mark** — the readings themselves: top-down and bottom-up
 
 - Both readings land on the **same** spot → that column is an **exact point** on the
-  graph. Every row that falls there gets that one value, with no randomness.
+  graph. Every row that falls there gets that one value, with no randomness. In a PNG the
+  same spot means ink at most two pixels tall.
 - The readings land **apart** → that column is a **band**. A row falling there gets a
   random value between the two edges, fixed by the [`seed`](../core-concepts/determinism.md).
+  A thick stroke in a PNG is a band as tall as the stroke, and so is a steep stretch of a
+  thin one. An SVG line has no thickness: its `stroke-width` is ignored.
 
 So a picture with two strokes is a **corridor**, and each row picks a random value
 between them. Here is the input file and 300 rows generated from it:
@@ -174,7 +177,7 @@ Here's a line that runs flat and then forks — one branch up, one branch down:
 The same run on two different seeds shows it plainly — the first half is identical,
 the second half is not:
 
-`./run split.tdc (11 rows, two seeds)`
+`tdcv2 split.tdc (11 rows, two seeds)`
 
 ```
 seed A:  50  50  50  50  50  50  44  47  66  18  45
@@ -245,7 +248,7 @@ told apart from a deliberately tight one — so the drawing itself is measured, 
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-2..2" decimals="1"/>
 ```
 
-`./run yrange.tdc (the same triangle, 11 rows)`
+`tdcv2 yrange.tdc (the same triangle, 11 rows)`
 
 ```
 0..40    0.0   8.0   16.0   24.0   32.0   40.0   32.0   24.0   16.0   8.0   0.0
@@ -262,8 +265,8 @@ Nothing leaves the range, whatever coordinates you drew in. Combine `y_range` wi
 
 `y_range` always means **the range of the values you get**. In `mode="density"` the
 value axis is the drawing's width rather than its height, so there the range is
-stretched across the picture from left to right — the attribute keeps its meaning
-even though the axis changes.
+stretched from the leftmost point of the drawing to the rightmost — the attribute keeps
+its meaning even though the axis changes.
 
 ## `fit` — where a drawing from a file lands
 
@@ -295,6 +298,10 @@ the drawing's **width**, not its height, so `fit` places its left and right edge
 of its lowest and highest point. `fit` is simply a narrower `y_range` for a drawing read
 from `src` — it changes axis exactly where `y_range` changes axis, and never separately.
 
+The image frame of a PNG counts only for the height. Across the width a PNG is measured
+like any other drawing, from its first inked column to its last, so empty margins on the
+left and right change nothing.
+
 `fit` is **refused beside `points` / `upper` / `lower`** ([`TDC300`](../reference/errors.md)).
 A typed point is already a percentage of the 0..100 board — `80` means 80% of `y_range` —
 so there is nothing left to place, and writing both would be a config saying two things
@@ -317,7 +324,9 @@ typed   62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3
 drawn   62.3  62.5  73.4  76.0  71.7  75.0  61.3  64.3
 ```
 
-Digit for digit, and the same in all five implementations — the pair is a shared fixture.
+Each line is a run of its own, with the same seed and the same sequence name, and the two
+agree digit for digit in all five implementations. Two sequences in one config scatter
+independently, as any two sequences do.
 
 > [!NOTE]
 > **Higher on the picture means larger in value**
@@ -336,7 +345,7 @@ quantity where rounding to integers would flatten the shape.
 <gen type="pattern" points="0,0 50,100 100,0" y_range="-1..1" decimals="2"/>
 ```
 
-`./run decimals.tdc (11 rows)`
+`tdcv2 decimals.tdc (11 rows)`
 
 ```
 -1.00   -0.60   -0.20   0.20   0.60   1.00   0.60   0.20   -0.20   -0.60   -1.00
@@ -361,7 +370,7 @@ a real point of the zigzag:
      y_range="0..100"/>
 ```
 
-`./run saw.tdc (5 teeth into 5 rows)`
+`tdcv2 saw.tdc (5 teeth into 5 rows)`
 
 ```
 0   50   100   50   0
@@ -400,7 +409,7 @@ correct and visibly synthetic. `interp` picks the behavior:
 never take the line above or below the values you actually drew, so no phantom peak
 appears out of a bend. The same three-point drawing over 11 rows:
 
-`./run kink.tdc (11 rows, three modes)`
+`tdcv2 kink.tdc (11 rows, three modes)`
 
 ```
 linear:  0   8  16  24  32  40  52  64  76  88  100
@@ -440,7 +449,7 @@ relative effect.
 <gen type="pattern" src="ramp.svg" y_range="0..100" spread="5"/>
 ```
 
-`./run ramp.tdc (11 rows)`
+`tdcv2 ramp.tdc (11 rows)`
 
 ```
 spread 0, seed A:   0  10  20  30  40  50  60  70  80  90  100
@@ -456,7 +465,7 @@ The single stroke of `line-input.png` again, this time with `spread="6"`:
 - **band** — the ±6 corridor you never drew
 - **made** — generated values (60 rows)
 
-The trend is untouched; each row just sits somewhere inside ±5 of it. Like the
+The trend is untouched; each row just sits somewhere inside ±6 of it. Like the
 corridor, the scatter is **deterministic** — the same seed reproduces it exactly.
 `spread` also works on a drawing that is already a band: it widens the band by `N` on
 both sides.
@@ -493,7 +502,7 @@ values". If you took those same numbers and, ignoring their order, built a
 **histogram** (how often each value occurs), it would **not** reproduce the curve's
 shape. Here's the real histogram of a two-hump drawing over 300 rows:
 
-`./run humps.tdc --count 300 | histogram`
+`tdcv2 humps.tdc --count 300 | histogram`
 
 ```
 0  | ################################## 29
@@ -535,7 +544,7 @@ one gets proportionally more. It's "draw your own probability" instead of pickin
 <gen type="pattern" points="0,0 25,0 50,100 75,0 100,0" y_range="0..100" mode="density"/>
 ```
 
-`./run density.tdc --count 6000 | histogram`
+`tdcv2 density.tdc --count 6000 | histogram`
 
 ```
   0- 9 |
@@ -586,19 +595,24 @@ the other and it takes about twice as many of the values:
 
 Things worth knowing about `density`:
 
-- **Zero is the picture's floor.** For a PNG that's the bottom edge of the image; for
-  an SVG or inline points it's the lowest point of the drawing. Wherever the curve is
-  at its lowest, that value never occurs — so bring your curve down to the baseline at
-  the edges of the range you want.
+- **Zero is the picture's floor.** For a PNG that's the bottom edge of the image; for an
+  SVG and for inline points it's the axis, `y = 0`, or the lowest point of the drawing if
+  that lies below the axis. Where the curve touches the floor, that value never occurs — so
+  bring your curve down to it at the edges of the range you want. `points="0,10 100,50"`
+  never touches it: the low end still comes up, a fifth as often as the high one.
+- **A vertical line is a jump.** Two points at the same `x` change the weight at once, with
+  nothing in between, whatever `interp` says.
 - **A band contributes its top edge.** If the drawing is a corridor, the outline is
   what shapes the distribution.
 - **`interp` still applies, and it moves real weight.** `smooth` gives a rounded
   distribution rather than a polygonal one — but if the drawing is a BAR CHART, one
   declared share per bar, use `interp="step"`. It is the only mode that holds a value
   across the whole bar; `linear` and `smooth` run a line THROUGH each point, so a peak
-  bleeds into its neighbours. Measured on ten bars, 200,000 rows, a peak declared at
-  40%: `step` kept the two centre bars at 28.4% and 27.9%, `smooth` concentrated them
-  into 41.5% and 10.0%. Same points, different shares — the choice is not cosmetic.
+  bleeds into its neighbors. `step` holds a point's value until the next point, so ten bars
+  take eleven points, the last one closing the tenth bar:
+  `0,1 10,2 20,4 30,8 40,40 50,25 60,10 70,5 80,3 90,2 100,2`.
+  Over 200,000 rows the bars declared at 8% and 40% come out at 8% and 40% with `step`, at
+  24% and 32% with `linear`, and at 25% and 34% with `smooth`.
 - **`spread` is refused here.** The drawing is already the scatter, so combining the
   two is a mistake rather than a feature.
 - **A flat drawing means "no preference"** and gives a uniform spread across the
@@ -608,7 +622,7 @@ Things worth knowing about `density`:
 
 ## Details
 
-- **Deterministic:** where the drawing is a single line, a row's value is the
+- **Deterministic:** where the drawing is a single thin line, a row's value is the
   height there (no randomness at all); where it is a band — or where `spread` is set
   — the scatter is fixed by the [`seed`](../core-concepts/determinism.md). Same seed
   and config → same result.
@@ -635,7 +649,7 @@ A few one-liners to build intuition:
 
 The spike case makes the "position = row number" idea obvious:
 
-`./run spike.tdc (20 rows)`
+`tdcv2 spike.tdc (20 rows)`
 
 ```
 rows 1–18: 10   (the flat stretch)

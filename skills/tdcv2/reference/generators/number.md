@@ -22,7 +22,7 @@ you provide. This page walks through each one.
 With **no** `value` and **no** `length`, `number` emits a single random digit
 `0`–`9`.
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7
@@ -40,7 +40,7 @@ With **no** `value` and **no** `length`, `number` emits a single random digit
 <gen type="number" value="bit"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1
@@ -60,7 +60,7 @@ comma-separated list when it should hold one of a few:
 <gen type="number" value="10,20,35"/>  <!-- one of the three -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 50        35
@@ -70,15 +70,13 @@ comma-separated list when it should hold one of a few:
 50        10
 ```
 
-Both forms exist so that a constant or a small set of numbers stays **inside the
-numeric generator**, where the numeric attributes mean what they say. Before, neither
-was accepted here and the only way to write "always 50" was `<gen type="text"
-value="50"/>` — a list of strings that happen to look like a number. That works, and
-it still does, but the checking is different in a way that matters: a text list is
-checked by reading it, so `value="hello,50"` with `anomaly=` passes and then quietly
-spikes only half as often as you asked, because a word cannot be multiplied. In
-`number` every value is a number by construction, so a declared rate is a delivered
-rate.
+The list is a draw, made again on every row, so the shares are only roughly equal: over
+3,000 rows `value="10,20,35"` gives 1015, 953, and 1032. When the counts have to be exact,
+write the list in [`text`](text.md), which deals 1000 of each.
+
+In exchange, every value in `number` is a number by construction. A `text` list may hold
+words, and [`anomaly=`](../guides/anomalies.md) cannot multiply a word: with
+`value="hello,50"` it spikes only half as often as you asked.
 
 ## A range
 
@@ -89,7 +87,7 @@ it.
 <gen type="number" value="1000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7990
@@ -103,13 +101,13 @@ Two rules about the syntax:
 
 - The separator is **always** `..`, never a single dash.
 - A single `-` inside `value` is the **minus sign** of a negative number, so
-  so a negative range needs no escaping:
+  a negative range needs no escaping:
 
 ```xml
 <gen type="number" value="-500..-200"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 -267
@@ -128,7 +126,7 @@ fixed-width codes need:
 <gen type="number" value="0000..9999"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7767
@@ -137,6 +135,8 @@ fixed-width codes need:
 5658
 2509
 ```
+
+In a Parquet file such a column is text, so the zeros stay there too.
 
 ## Several ranges at once
 
@@ -147,7 +147,7 @@ random, then a number inside it.
 <gen type="number" value="[0..100],[345..678],[1934..2026]"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 1952
@@ -176,7 +176,7 @@ so the numbers are identical — only the width changes:
 <gen type="number" value="1..999" length="4"/> <!-- same series, width 4 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 raw    length="4"
@@ -190,6 +190,9 @@ raw    length="4"
 The numbers didn't change — they were just padded to four digits. In this padding
 mode a leading zero is allowed by default (so a short value can reach the width).
 
+The minus counts as one of the characters and always comes first: `-45` at `length="4"` is `-045`.
+Leading zeros in the range itself count digits only, so `value="-05..05"` gives `-03` and `05`.
+
 ## `decimals` — a fractional column
 
 **Problem.** A price, a rate, a measurement. `value="1..999"` gives you whole numbers;
@@ -199,7 +202,7 @@ mode a leading zero is allowed by default (so a short value can reach the width)
 <gen type="number" value="1..999" decimals="2"/>
 ```
 
-`./run price.tdc`
+`tdcv2 price.tdc`
 
 ```
 776.15
@@ -207,13 +210,17 @@ mode a leading zero is allowed by default (so a short value can reach the width)
 843.99
 ```
 
-`decimals` takes an integer **0 to 10**. Anything else stops the run:
+`decimals` takes an integer **0 to 10**, on a range, a distribution and a
+[`timeseries`](timeseries.md) alike. Anything else is refused by `check`, before the run:
 
-`./run price.tdc (decimals="11")`
+`tdcv2 check price.tdc (decimals="11")`
 
 ```
-tdcv2: number decimals must be an integer 0..10, got "11"
+error[TDC316]: decimals="11" is not a whole number from 0 to 10
 ```
+
+A value that rounds to zero prints as zero: `-0.001` with `decimals="2"` is `0.00`, not
+`-0.00`. A negative value that does not round to zero keeps its sign.
 
 It **replaces** `length` rather than joining it — a fractional value has no integer
 width to pad, so the pair is `TDC278`:
@@ -239,7 +246,7 @@ or thousands of digits long.
 <gen type="number" length="10" first_zero="true"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 7299399441
@@ -263,7 +270,7 @@ the first digit in this mode is never zero unless you ask for it.
 <gen type="number" length="2,10-12" percent="85,15"/>    <!-- 85% short, 15% long -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 length="2-10"            → 70270136
@@ -287,7 +294,7 @@ the mode:
 <gen type="number" value="0..9999" length="4" first_zero="false"/> <!-- no zero -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 default        first_zero="false"
@@ -318,7 +325,7 @@ sub-ranges, use `exclude` (remove) and `include` (add). Values are numbers or
 <gen type="number" value="0..9" include="100"/>             <!-- 0–9 and also 100 -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="0..9" exclude="3"               → 7
@@ -327,14 +334,13 @@ value="0..100" exclude="40..60"        → 82
 value="0..9" include="100"             → 8
 ```
 
-Two things worth knowing:
+Worth knowing:
 
 - **The pick is genuinely uniform** over everything that remains. `value="0..9"
 exclude="3"` gives each of the nine surviving numbers exactly a 1-in-9 chance —
   unlike a range list, where ranges, not numbers, are equally weighted.
 - **A set has no decimals.** `include`/`exclude` build a set of whole numbers and pick one
-  uniformly, so `decimals=` has nothing to round. The two together are refused (`TDC255`) —
-  before that the engine dropped `decimals` and emitted integers without a word.
+  uniformly, so `decimals=` has nothing to round. The two together are refused (`TDC255`).
 - **`exclude` has the last word.** The final set is `(base ∪ include) − exclude`,
   so a number added by `include` and removed by `exclude` is gone. If nothing is
   left after the modifiers, that's error `TDC087`.

@@ -25,7 +25,7 @@ A US-format phone number:
 <gen type="regex" value="\+1 \([0-9]{3}\) [0-9]{3}-[0-9]{4}"/>
 ```
 
-`./run phone.tdc`
+`tdcv2 phone.tdc`
 
 ```
 +1 (299) 994-1396
@@ -65,7 +65,7 @@ That same SKU, rendered in full:
 <gen type="regex" value="[A-Z]{3}-[0-9]{4}"/>
 ```
 
-`./run sku.tdc`
+`tdcv2 sku.tdc`
 
 ```
 FZY-9944
@@ -103,8 +103,10 @@ one prefix), plain `regex` won't do it — reach for
 | :------------------ | :--------------------------- | :---------------------------------------- |
 | Literals            | `ABC-42`                     | Exactly those characters                  |
 | Escaped characters  | `\.\+\(\)\\`                 | Dot, plus, parens, backslash              |
+| Character by code   | `\x41`, `\u0410`             | `A`, `А` — the character with that code   |
+| Tab                 | `\t`                         | A tab character                           |
 | Character class     | `[ABC]`, `[a-z]`, `[A-Z0-9]` | One character from the set                |
-| Unicode BMP range   | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | One character from the range              |
+| Unicode range       | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | One character from the range              |
 | Named alphabet      | `\a{kana.hiragana}`          | One character from a built-in alphabet    |
 | Negated class       | `[^0-9]`                     | A printable ASCII character, except those |
 | Shorthand class     | `\d`, `\w`, `\s`             | Digit, word char, space/tab               |
@@ -135,7 +137,7 @@ letter from `a` to `z`".
 <gen type="regex" value="[A-Z0-9]{6}"/>  <!-- uppercase and digits -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [ABC]{6}      [a-z]{6}      [A-Z0-9]{6}
@@ -157,7 +159,7 @@ or tab.
 <gen type="regex" value="\w{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 \d{6}      \w{8}
@@ -175,7 +177,7 @@ or tab.
 <gen type="regex" value="A\sB\sC"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 A<TAB>B<TAB>C
@@ -193,7 +195,7 @@ They're equivalent and produce the same output on the same seed:
 <gen type="regex" value="\D{6}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [^0-9]{6}    \D{6}
@@ -213,7 +215,7 @@ The dot is one printable ASCII character (the same set as `\D`, with no exclusio
 <gen type="regex" value=".{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 3|{Dy{JH
@@ -233,7 +235,7 @@ is `AC` or `ABC`).
 <gen type="regex" value="AB?C"/>        <!-- B optional -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [A-Z]{4}    [A-Z]{2,5}    AB?C
@@ -250,7 +252,7 @@ digits), different size:
 <gen type="regex" value="[A-Z]{3}[0-9]{8}"/>   <!-- long -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [A-Z]{2}[0-9]{4}    [A-Z]{3}[0-9]{8}
@@ -270,7 +272,7 @@ variants so you can attach a suffix or a quantifier.
 <gen type="regex" value="(?:cat|dog)[0-9]"/>   <!-- no capture -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 cat|dog    (cat|dog)-[0-9]{2}    (?:cat|dog)[0-9]
@@ -298,7 +300,7 @@ nothing to the output. `^[A-Z]{3}$` produces the same three letters as `[A-Z]{3}
 <gen type="regex" value="^[A-Z]{3}$"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZY
@@ -316,7 +318,7 @@ Turn a regex metacharacter into an ordinary literal with `\`:
 
 The generated string is constant here (there are no random slots):
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 .+()[]{}\
@@ -330,7 +332,7 @@ just the character `-`, not a range:
 <gen type="regex" value="[A-C-]{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [-A-C]{8}    [A-C-]{8}
@@ -341,10 +343,26 @@ BCAC-B-C     C-B-ACA-
 
 The set here is four characters: `A`, `B`, `C`, and `-`.
 
+A character can also be written by its code: `\xHH` takes two hex digits and `\uHHHH`
+takes four. Both work inside a class too, so `[\x30-\x39]` is the digits:
+
+```xml
+<gen type="regex" value="\x41\u0410-[\x30-\x39]{2}"/>
+```
+
+`tdcv2 demo.tdc`
+
+```
+AА-29
+```
+
+`\t` is a tab. A backslash before any other letter is refused rather than read as the letter: `\q` is
+`TDC097`, so a typo in a pattern stops at `check` instead of reaching the file.
+
 ## Unicode alphabets
 
 Character classes aren't limited to ASCII. The same machinery accepts any Unicode
-BMP range and any built-in **named alphabet**, so the generator localizes without
+range and any built-in **named alphabet**, so the generator localizes without
 special cases. Start with the Latin script most data needs — a plain range covers
 Western European accented letters directly:
 
@@ -352,7 +370,7 @@ Western European accented letters directly:
 <gen type="regex" value="[a-zà-ÿ]{8}"/>  <!-- latin + accents -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 lþýwüýzy
@@ -361,7 +379,7 @@ zìpãöídø
 ```
 
 The examples below are a deliberate **Unicode/localization demonstration** —
-non-Latin scripts written exactly the same way. Plain BMP ranges work directly
+non-Latin scripts written exactly the same way. Plain ranges work directly
 inside a character class:
 
 ```xml
@@ -369,7 +387,7 @@ inside a character class:
 <gen type="regex" value="[א-ת]{6}"/>   <!-- hebrew -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 [а-я]{8}      [א-ת]{6}
@@ -387,7 +405,7 @@ Russian `ё`):
 <gen type="regex" value="\a{kana.hiragana}{8}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 \a{cyrillic.ru.letters}{10}    \a{kana.hiragana}{8}
@@ -402,7 +420,7 @@ of them:
 <gen type="regex" value="[\a{arabic.letters}\a{hebrew.letters}]{6}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 خררػקר
@@ -428,7 +446,7 @@ A backreference ties parts of a string together: `\1` repeats what the first gro
 <gen type="regex" value="([0-9]{3})-[A-Z]{2}-\1"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 299-YZ-299
@@ -447,11 +465,10 @@ forward reference is an error:
 <gen type="regex" value="\1([0-9]{3})"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: backreference "\1" points to
-a group that is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: backreference "\1" points to a group that is not generated yet at offset 2
 ```
 
 If the capture sits inside a repetition, the backreference uses the **last** value
@@ -461,7 +478,7 @@ that group generated:
 <gen type="regex" value="([A-Z]){3}-\1"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZY-Y
@@ -481,7 +498,7 @@ a name is a second way to reach a group, not a second group:
 <gen type="regex" value="(?<code>[A-Z]{2})-[0-9]{3}-\k<code>"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 FZ-399-FZ
@@ -509,7 +526,7 @@ It is how you add a separator only when there is something to separate:
 <gen type="regex" value="(?<area>0[1-9]{2})?(?(area)-|8 )[0-9]{4}"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 099-9944
@@ -537,11 +554,10 @@ point to one — the group has produced nothing yet, so the branch could never b
 <gen type="regex" value="(?(area)-)(?<area>[0-9]{3})"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: conditional group "(?(area)...)"
-tests group "area", which is not generated yet
+error[TDC097]: invalid regex generator pattern: regex: conditional group "(?(area)...)" tests group "area", which is not generated yet at offset 8
 ```
 
 ## The length guard — `regex_max_length`
@@ -554,11 +570,10 @@ could exceed it is rejected **before** generation:
 <gen type="regex" value="[A-Z0-9]{40}"/>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
-error: invalid regex generator pattern: regex can produce 40 characters,
-which exceeds regex_max_length=32
+error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
 ```
 
 Raise the cap for the whole config on `<tdc>`. Use this when a config has several
@@ -575,7 +590,7 @@ long patterns and you want one place to set the ceiling:
 </tdc>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
@@ -590,7 +605,7 @@ exception and you don't want to loosen the ceiling everywhere else:
 <gen type="regex" value="[A-Z0-9]{40}" regex_max_length="40"/>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 H88N88QPEO7XQU8Y3HSZVUVHBRNYDL22R5UYULFK
@@ -612,6 +627,8 @@ already-finite result to be longer.
 | Lookahead / lookbehind | Inspects existing text, doesn't build  | Move the condition into the DSL |
 | `\p{...}` / `\P{...}`  | Unicode properties aren't portable yet | `\a{name}` or an explicit class |
 | `\n` / `\r`            | Multi-line generation lives elsewhere  | Use separate `<line>`s          |
+| `\b` `\B` `\A` `\Z` `\z` `\G` | Zero-width: a generated value has nothing around it to assert | Remove it — `\bINV-\d{6}\b` is `INV-\d{6}` |
+| Any other letter, e.g. `\q` | An unknown escape is a typo, never the letter | The letter itself, or `\xHH` / `\uHHHH` |
 
 For example, `+` is rejected immediately:
 
@@ -619,11 +636,10 @@ For example, `+` is rejected immediately:
 <gen type="regex" value="[a-z]+"/>
 ```
 
-`./run bad.tdc`
+`tdcv2 bad.tdc`
 
 ```
-error: invalid regex generator pattern: unbounded "+" quantifier is not
-allowed; use "{1,n}"
+error[TDC097]: invalid regex generator pattern: regex: unbounded "+" quantifier is not allowed; use "{1,n}" at offset 5
 ```
 
 ## Unique values — `uniq="true"`
@@ -663,6 +679,6 @@ not "exactly 70/30". For exact shares, use:
 
 ## See also
 
-- **[Advanced Regex](advanced-regex.md)** — the same engine plus weighted choice.
+- **[Advanced Regex](advanced-regex.md)** — the same engine plus weighted choice and `(?if{…})`.
 - **[Symbol](symbol.md)** — when you only need a character set, not structure.
 - [`regex_max_length`](../reference/attributes.md) and [`alphabet`](../reference/attributes.md).

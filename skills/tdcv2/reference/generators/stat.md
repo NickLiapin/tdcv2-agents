@@ -24,7 +24,7 @@ row 40 knows about rows 1–39. A statistic knows about all of them.
 </tdc>
 ```
 
-`./run basket.tdc`
+`tdcv2 basket.tdc`
 
 ```
 156.83   122.52   above average
@@ -72,7 +72,7 @@ randomness at all, and therefore adding one leaves every other column exactly wh
 </env>
 ```
 
-`./run lab.tdc`
+`tdcv2 lab.tdc`
 
 ```
 60  sum=297 min=7 max=81 median=63 sd=27.415 n=6
@@ -101,7 +101,12 @@ all three rather than three.
 Every op but `count` is arithmetic, so it needs numbers. A column holding a word is refused,
 naming the column and the first cell that is not a number, rather than printing `NaN` on every
 row. A number here is what the running total reads as one: digits, an optional sign and an
-optional fraction. `count` counts any cell.
+optional fraction. `count` counts any cell. A list cell counts once, even when [`missing=`](../constructs/multiple-values.md#missing-anomalies-and-formatting-act-per-element)
+blanked every element in it: `|` is a list of two missing values, not an empty cell.
+
+A cell filled by [`missing_as=`](../guides/missing-data.md) is not empty either: it holds
+text. `count` counts it, and every other op stops the run. Leave `missing_as=` off the column
+a statistic reads.
 
 ## Exact decimals, and `decimals=`
 
@@ -130,7 +135,12 @@ A statistic is a **whole column** — it reads every row of the run — so it ha
 a field of a composed sequence it is refused with `TDC295`. Take the statistic as its own
 sequence above, and read it by name where you need it.
 
-`./run lab.tdc`
+`parent=` on the statistic itself is `TDC315`: it reads every row of the run, so a filter on it
+could mean two different numbers. Put `parent=` on the column it reads instead. A statistic
+skips an empty cell, so `op="count"` then counts the rows the parent picked and `op="sum"` adds
+up only those.
+
+`tdcv2 lab.tdc`
 
 ```
 error[TDC262]: op="men" is not one of sum, mean, median, min, max, count, stddev
@@ -148,14 +158,15 @@ note: One of: sum, mean, median, min, max, count, stddev.
 The [streaming engine](../guides/large-outputs.md) refuses a statistic, by name, and the
 router sends the config to the in-memory one:
 
-`./run basket.tdc --engine 2`
+`tdcv2 basket.tdc --engine 2`
 
 ```
 tdcv2: a statistic ("Average") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)
 ```
 
 You normally never see that message — the router picks the engine itself, and the refusal
-only surfaces when a config _names_ a streaming engine and so has asked to be told.
+only surfaces when a config _names_ engine 2 and so has asked to be told. Name engine 3, and
+the run goes ahead in memory, with a note that says so.
 
 What it costs is the same boundary [`running`](running.md#which-engine-runs-it) has, one
 step stronger: a running total at least knows its answer by the time it reaches a row,

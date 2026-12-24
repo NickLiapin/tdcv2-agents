@@ -44,7 +44,7 @@ immediately:
 <data>${{Case.S1}}, ${{Case.S2}}</data>
 ```
 
-`./run case.tdc (8 rows)`
+`tdcv2 case.tdc (8 rows)`
 
 ```
 Nausea, Headache
@@ -72,7 +72,7 @@ even the `seed`:
 </sequence>
 ```
 
-`./run case.tdc (8 rows)`
+`tdcv2 case.tdc (8 rows)`
 
 ```
 Nausea, Headache
@@ -108,7 +108,7 @@ of `<distinct>` produce different values in each row.**
 </sequence>
 ```
 
-`./run case.tdc (6 rows)`
+`tdcv2 case.tdc (6 rows)`
 
 ```
 Constipation + Skin Rash
@@ -135,15 +135,15 @@ the same country in one row.
 </env>
 ```
 
-`./run migration.tdc (6 rows) — Birth -> Live`
+`tdcv2 migration.tdc (6 rows) — Birth -> Live`
 
 ```
-France      -> Bhutan
-Panama      -> Chile
-Montenegro  -> Japan
-Cameroon    -> Kenya
-Peru        -> Namibia
-Guatemala   -> Grenada
+Cape Verde -> Micronesia, Federal States of
+Reunion Island -> Barbados
+Japan -> Egypt
+Eritrea -> Christmas Island
+Sao Tome and Principe -> Liberia
+Chad -> Palau
 ```
 
 Now the birth country and the residence country in a single row never match.
@@ -151,7 +151,7 @@ Now the birth country and the residence country in a single row never match.
 ### How it works, and the details
 
 The engine generates the fields as usual; if two values inside a group collide in a
-row, it **redraws** one of them with the generator's next value until they differ.
+row, it **redraws** the one written **later** with the generator's next value until they differ.
 Determinism is preserved — the redraws happen in a fixed order, so the output for a
 given `seed` doesn't change. It works the same in the in-memory engine and in
 streaming.
@@ -163,10 +163,19 @@ Details worth knowing:
 - **Groups are independent.** A `<distinct>` for first and middle names and a
   separate one for something else don't interfere with each other; you can have as
   many as you like.
+- **A blank is not a value.** Two empty cells on one row are allowed, wherever they came from,
+  and so is the text of `missing_as=`. A `<uniq>` group is different: there a blank counts as a
+  value.
 - **Fields outside `<distinct>`** carry no constraint at all.
+- **Every `<gen>` inside it needs a `name=`.** `<distinct>` finds the values of a row by the names
+  of their fields, so a `<gen>` without one is the error `TDC343`. So is a `<distinct>` around
+  `<gen if="…">` branches: one branch writes the value of a row, and there is nothing to compare.
 - **A list that's too short fails cleanly.** If a list has fewer distinct values
   than the number of fields that must differ (say, one word for two fields), TDC
   raises a clear error instead of looping forever.
+- **A fixed value goes first.** A [`<switch>`](switch.md) whose cases are plain text gives
+  the same value every time, so there is nothing to redraw in it. Write it before the member
+  that can change; written after, a collision stops the run with the same error.
 - **At the `<env>` level the group takes single-value sequences only** — a plain
   `<gen>`, a [`<mix>`](mix.md) or a [`<switch>`](switch.md). A compound (multi-field)
   sequence there is rejected with error `TDC129`.
@@ -219,7 +228,7 @@ Two fields with tiny sets — `first ∈ {Ann, Bob}` and `last ∈ {Fox, Lee}` �
 <block><line><data>${{P.first}} ${{P.last}}</data></line></block>
 ```
 
-`./run p.tdc (4 rows, counted)`
+`tdcv2 p.tdc (4 rows, counted)`
 
 ```
 Ann Fox   2
@@ -238,7 +247,7 @@ The combinations **repeat**: `Ann Fox` and `Bob Lee` each came up twice, while
 </sequence>
 ```
 
-`./run p.tdc (4 rows, counted)`
+`tdcv2 p.tdc (4 rows, counted)`
 
 ```
 Ann Fox   1
@@ -256,12 +265,33 @@ of each there are. So a [`percent`](../generators/text.md) list stays exact —
 uniqueness and an exact distribution can coexist. `percent="70,30"` still splits
 70/30 even while every combination stays unique.
 
+### `uniq` changes with `count`
+
+A short run in TDC is the beginning of a long one: the first 100 rows of a 1,000-row run are
+the 100-row run. A unique **combination** is one of the exceptions, by definition. Whether a
+combination may appear depends on every other row, so TDC lays the unique columns out
+across the whole run at once, and a different `count` gives a different arrangement. Here
+is the `P` sequence from above with a third first name and a third last name (`Cid`,
+`Ray`), on `seed="demo"`:
+
+`tdcv2 u.tdc  —  count=4 and count=8`
+
+```
+count=4:   Ann Ray | Cid Ray | Bob Lee | Bob Fox
+count=8:   Bob Lee | Cid Lee | Ann Lee | Cid Ray | Bob Ray | Ann Ray | Bob Fox | Cid Fox
+```
+
+Debug the format and the fields on a small run; do not expect its rows to open the big
+one. `uniq="true"` on a single column keeps to the general rule: a longer run only adds rows
+at the end. Only an [`advanced_regex`](../generators/advanced-regex.md) column can change
+there too. See [Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).
+
 ### The feasibility check — before generation
 
 Before rendering, TDC works out whether `count` unique combinations are even
 possible from your data. If not, you get an error **immediately**, not hours in:
 
-`./run big.tdc`
+`tdcv2 big.tdc`
 
 ```
 tdcv2: uniq "Person" is infeasible — its data supports at most 5000 distinct rows,
@@ -271,21 +301,25 @@ but 10000 were requested. Widen a column's values or lower count.
 The tiny set makes the same point. Only 4 pairs exist; ask for `count="5"` and TDC
 doesn't churn away at it — it says so right away:
 
-`./run p5.tdc`
+`tdcv2 p5.tdc`
 
 ```
 tdcv2: uniq "P" is infeasible — its data supports at most 4 distinct rows,
 but 5 were requested. Widen a column's values or lower count.
 ```
 
+For a `<uniq>` group of lists and ranges, [`tdcv2 check`](../reference/cli.md#tdcv2-check) makes
+the same calculation without running the config (`TDC341`).
+
 > [!NOTE]
 > **Keep a comfortable margin**
 >
 > The maximum number of unique combinations is bounded by the product of the number of
-> **distinct** values in each field. When a field draws randomly ([`text`](../generators/text.md)
-> without `percent`), a skewed sample can shrink the usable pool. For `uniq`, keep a
-> comfortable margin (many more possible combinations than `count`), or set `percent`
-> for an even spread.
+> **distinct** values in each field. [`text`](../generators/text.md) lists without `percent` are
+> dealt in equal shares, so they reach that maximum. Two things lower it: an uneven `percent`,
+> and a field drawn at random, such as a [`number`](../generators/number.md) range, where some
+> values may not come up at all. With those, keep a comfortable margin: many more possible
+> combinations than `count`.
 
 ## `<uniq>` — across separate sequences
 
@@ -313,30 +347,44 @@ every column.
 
 The other members are free to move anywhere, and they are **dealt across the
 blocks in proportion to their sizes** before anything is arranged inside them. That matters
-more than it sounds. A `text` list is laid out in exact shares over the whole
-column; the cut then hands one block whichever values happened to fall there. On
+more than it sounds. Inside a group, a `text` list is laid out in exact shares over the
+whole column; the cut then hands one block whichever values happened to fall there. On
 one shape the male block came out with seven of one value, three of another and
 four of a third, where an even deal is five, five and four — and that was the
 difference between refusing a run and rendering it.
 
 The multiset is never touched, only distributed, so every `percent=` you declared
-survives exactly. And nothing crosses a block: the switched column stays where it
-is, and so does the subject the blocks were cut by.
+survives exactly. The switched column and the subject the blocks were cut by stay in their
+block. A column that reads nothing else may take a value from any row of the run.
+
+A `<switch>` is not the only column that follows its row. A pack address with a column in it, a
+distribution's parameter, a formula, a `filter=`, `of=` and a `missing_when=` do too. Such a value
+trades places only among the rows that agree on what it was drawn from, so a name chosen for Spain
+never lands on a row that says France. When those rows cannot make enough different combinations,
+the run stops and says how many there are.
+
+Some columns never move: the members of a `row=` link, a list with `order="sequential"`, a
+counter, a `timeseries` and a `pattern`. The free columns beside them do the moving.
 
 #### How far a group reaches
 
-A group rearranges the values it drew; it does not draw again to fit. The lists
-themselves are laid out in exact shares — a plain text list always was, and a
-plain pack or file list now takes the same road — and the deal that spreads a
+A group rearranges the values it drew; it does not draw again to fit. Inside a group the
+lists are laid out in exact shares over the whole run — a text, pack or file list
+alike — and the deal that spreads a
 free column across a `<switch>`'s blocks hands its leftover units out globally,
-so no block can be starved of a value. The result is a clean edge: measured on
-one shape — two subjects, three names each, five shared values — **every count
-up to the ceiling of 30 renders, from every seed, and every count above it is
-refused**. The seed decides which arrangement you get, never whether one exists.
+so no block can be starved of a value. When every member is a list with equal shares, the
+result is a clean edge: with two subjects, three names each, and five shared values, **every
+count up to the ceiling of 30 renders, from every seed, and every count above it is refused**.
+
+The edge is not clean when a member is a [`number`](../generators/number.md) range or a list
+with uneven `percent`. The range may miss some of its values, and the frequent value of the
+list runs out of partners first. Then one seed renders and another is refused, well below the
+ceiling: three names beside the range `1..9` make 27 combinations at most, and a run of 15
+rows goes through on some seeds only. Leave a margin.
 
 The refusal says what the data allowed:
 
-`./run tight.tdc`
+`tdcv2 tight.tdc`
 
 ```
 tdcv2: uniq: group "G × F × L" cannot produce 31 unique combinations — the values
@@ -345,8 +393,9 @@ member (more distinct names, wider ranges…) or lower the count.
 ```
 
 The figure is the reach of the **whole group** — the blocks a `<switch>` cut it
-into, added up — and it is exactly the largest count that renders. If a count is
-refused, the fix is more values in a member: more distinct names, wider ranges.
+into, added up — for the values this run drew. For lists with equal shares it is exactly the
+largest count that renders; otherwise it is an upper bound. If a count is refused, the fix is
+more values in a member: more distinct names, wider ranges.
 
 > [!NOTE]
 > **Not a "unique id"**
@@ -382,36 +431,33 @@ read alike once the boundary is gone.
 
 ## Large volumes
 
-`uniq` runs on disk by default, no flags — but **no form of it runs on the fast streaming
-engine**, and which of the other two takes it depends on how you wrote it:
+Which engine runs `uniq`, and so how much memory it takes, depends on how you wrote it:
 
+- **`uniq="true"` on a [counter](../generators/counters.md)** streams. A counter does not
+  repeat itself, so there is nothing to remember, and memory does not grow.
+- **`uniq="true"` on a compound sequence of `text` lists, or an env-level `<uniq>` group**
+  goes to the exact on-disk engine: it lays out each column, then **checks the tuples and
+  repairs any collisions**. Memory stays bounded while repeats are few.
 - **`uniq="true"` on a single drawn column** — the common case — draws without
   replacement, which needs the pool and the values already taken. That is the in-memory
-  engine, so memory grows with `count` and the run is bounded by RAM.
-- **A compound `uniq`, a `uniq` counter, or an env-level `<uniq>` group** goes to the
-  exact on-disk engine: it lays out each column, then **checks the tuples and repairs any
-  collisions**. Memory stays bounded; time does not.
+  engine, so memory grows with `count` and the run is bounded by RAM. The same engine takes a
+  compound sequence with any other kind of field (a number, a date, a pack) or with
+  `parent=`, and a `<uniq>` group over references to a pool.
 
 [Which engine runs your config](../guides/large-outputs.md#which-engine-runs-your-config)
-has the full routing, including the four non-`uniq` shapes that land in memory too.
+has the full routing.
 
 > [!CAUTION]
-> **Exact `uniq` on a huge output is SLOW — `uniq` + `percent` most of all**
+> **Exact `uniq` on a huge output costs time, and repeats are what costs the most**
 >
-> The sort-and-repair check is thorough, and its cost grows **faster than linearly** with
-> the row count. Memory stays bounded, but time doesn't — hundreds of thousands of unique
-> rows already take **minutes**, and millions can run for **hours or longer**. That's the
-> honest price of guaranteeing _no repeat at all_ across a huge file.
+> The check goes over every row, and then every repeat has to be repaired. The closer `count`
+> comes to the number of combinations your values can make, the more repeats there are and the
+> longer the run takes. With few of them `uniq` is practical at gigabyte scale; the measured
+> times are in [Performance](../guides/performance.md#uniqueness-at-gigabyte-scale).
 >
-> **`uniq` together with `percent` on the same columns is the worst case there is:**
-> asking for exact proportions and no repeats at once stacks a constrained layout on top
-> of the sort, which is slower again by a wide margin. If a run is taking forever,
-> dropping either the `percent` or the `uniq` is usually what fixes it.
->
-> For uniqueness at massive scale, prefer the cheap-by-construction kinds — a
-> [counter](../generators/counters.md), or a [`number`](../generators/number.md) range
-> wide enough that a collision is vanishingly unlikely — and save `uniq="true"` over
-> numeric/percent columns for the sizes where the exhaustive check is worth the wait.
+> If a run is too slow, **give the columns more values**: longer lists, wider ranges, one more
+> column in the group. If you only need something that never repeats, take a
+> [counter](../generators/counters.md): it is unique **by construction** and costs nothing.
 
 The `mode="memory"` escape hatch (the small in-RAM engine) supports every form of `uniq`
 too — exact, but bounded by RAM. See **[Large outputs](../guides/large-outputs.md)**.
@@ -420,5 +466,5 @@ too — exact, but bounded by RAM. See **[Large outputs](../guides/large-outputs
 
 - **[Sequences](../core-concepts/sequences.md)** — compound sequences and fields,
   the structures `uniq` and `<distinct>` operate on.
-- **[Determinism & proportions](../core-concepts/determinism.md)** — why `uniq`
-  recomputes when `count` changes.
+- **[Determinism & proportions](../core-concepts/determinism.md)** — why a short run is
+  the beginning of a long one, and why `uniq` is the exception.

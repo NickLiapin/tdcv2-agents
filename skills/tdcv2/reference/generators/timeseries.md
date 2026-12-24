@@ -7,10 +7,11 @@ repeating season (weekly, yearly), and random noise on top. `timeseries` builds 
 row's value exactly that way:
 
 ```text
-value(i) = base + trend·i + amplitude·sin(2π·i / period) + noise·random
+value(i) = base + trend·i + amplitude·cos(2π·(i − peak_at) / period) + noise·random
 ```
 
-where `i` is the row number (the time axis), counted from zero — so the first row
+where `i` is the row number (the time axis), counted from zero. `peak_at` defaults to a
+quarter of `period`, so the wave starts halfway up, and without `noise` the first row
 (`i = 0`) is exactly `base`.
 
 Example outputs below are illustrative: exact digits can differ by core version and
@@ -33,7 +34,7 @@ centered on `1000`:
 <sequence name="Noise"><gen type="number" distribution="normal" mean="1000" sd="120"/></sequence>
 ```
 
-`./run noise.tdc`
+`tdcv2 noise.tdc`
 
 ```
 Day 1     841
@@ -77,15 +78,15 @@ does, and when you'd reach for it.
 
 ### `base` — the starting level
 
-`base` fixes the value of the very first row (`i = 0`), and it's the level everything
-else is measured from. On its own — no `trend`, no wave, no `noise` — it's just a
+`base` is the level everything else is measured from. Unless `noise` or `peak_at` moves it,
+the very first row (`i = 0`) is exactly `base`. On its own — no `trend`, no wave, no `noise` — it's just a
 flat line.
 
 ```xml
 <gen type="timeseries" base="500"/>
 ```
 
-`./run base.tdc`
+`tdcv2 base.tdc`
 
 ```
 500
@@ -107,7 +108,7 @@ falls. With only `base` + `trend` you get a dead-straight line.
 <gen type="timeseries" base="1000" trend="20"/>
 ```
 
-`./run trend.tdc`
+`tdcv2 trend.tdc`
 
 ```
 1000
@@ -131,7 +132,7 @@ lay a repeating `sin` wave on whatever `base` + `trend` gives you.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150"/>
 ```
 
-`./run season.tdc`
+`tdcv2 season.tdc`
 
 ```
 1000
@@ -161,7 +162,7 @@ config was for, and April is not it:
 <gen type="timeseries" base="15" amplitude="10" period="12" decimals="1"/>
 ```
 
-`./run temp.tdc — the fourth row is the highest`
+`tdcv2 temp.tdc — the fourth row is the highest`
 
 ```
 15.0
@@ -184,7 +185,7 @@ config was for, and April is not it:
 <gen type="timeseries" base="15" amplitude="10" period="12" peak_at="6" decimals="1"/>
 ```
 
-`./run temp.tdc — the seventh row is the highest`
+`tdcv2 temp.tdc — the seventh row is the highest`
 
 ```
 5.0
@@ -205,7 +206,7 @@ Nothing else moved: same `base`, same `amplitude`, same twelve-row cycle. Only t
 month the maximum lands on.
 
 **It is a row, not an angle.** `period` is already counted in rows, so `peak_at` is
-too — 182 of 365 is the first of July, and that is a number you can work out from a
+too — 181 of 365 is the first of July, and that is a number you can work out from a
 calendar rather than from radians. A value beyond the period wraps, so `peak_at="18"`
 over `period="12"` is the same as `6`, and a fraction is allowed when the peak sits
 between two rows.
@@ -232,7 +233,7 @@ difference between a textbook curve and a real measurement.
 <gen type="timeseries" base="1000" trend="20" period="7" amplitude="150" noise="30"/>
 ```
 
-`./run noise-layer.tdc`
+`tdcv2 noise-layer.tdc`
 
 ```
 1048
@@ -245,7 +246,7 @@ difference between a textbook curve and a real measurement.
 ```
 
 Compare with the clean wave above: the shape is the same, but each point jitters a
-little (`1000 → 985`). Turn it up for a noisy sensor, down for a smooth aggregate.
+little (`1000 → 1048` on the first row). Turn it up for a noisy sensor, down for a smooth aggregate.
 The jitter is reproducible — see [Details](#details).
 
 ### `decimals` — fractional values
@@ -257,7 +258,7 @@ digits after the point — for temperatures, prices, or any measured quantity.
 <gen type="timeseries" base="20" trend="0.5" noise="0.3" decimals="1"/>
 ```
 
-`./run decimals.tdc`
+`tdcv2 decimals.tdc`
 
 ```
 20.5
@@ -282,7 +283,7 @@ same "days": **trend** (only `trend`), **+season** (add `period` + `amplitude`),
 <data>Day ${{Day}}   trend=${{A}}   +season=${{B}}   +noise=${{C}}</data>
 ```
 
-`./run series.tdc`
+`tdcv2 series.tdc`
 
 ```
 Day   trend   +season   +noise
@@ -330,7 +331,7 @@ the waves add up.
 That is a weekly wave 120 tall peaking on day 5, and a yearly wave 400 tall peaking
 on day 182 — on the same column.
 
-`./run shop.tdc (count=16, seed=shop)`
+`tdcv2 shop.tdc (count=16, seed=shop)`
 
 ```
 day 0: 573
@@ -352,7 +353,8 @@ day 15: 536
 ```
 
 The weekly peaks are plain to see — days 5, 12 and 19 — and each week sits a little
-higher than the last, because the yearly wave is still climbing towards day 182.
+higher than the last: `trend` adds 14 a week, and the yearly wave is still climbing towards
+day 182.
 
 The three lists describe **the same waves, position by position**, so they have to
 line up: `period="7,365"` needs two amplitudes. A single `amplitude` is the one
@@ -370,36 +372,38 @@ actually fail on.
 `noise_correlation` says how much of one row's noise carries into the next — `0` is
 the independent noise this generator has always produced, `0.9` is strongly
 correlated. It is the AR(1) model, if you know the name; if you don't, read it as
-"how sticky the jitter is".
+"how sticky the jitter is". Rows further apart are tied less, by a power of the same
+number: at `0.9`, neighbors correlate at 0.9, rows two apart at 0.81, rows ten apart at
+0.35.
 
 ```xml
 <sequence name="White">  <gen type="timeseries" base="20" noise="2" decimals="1"/></sequence>
 <sequence name="Drifty"> <gen type="timeseries" base="20" noise="2" noise_correlation="0.9" decimals="1"/></sequence>
 ```
 
-`./run sensor.tdc (count=16, seed=sensor)`
+`tdcv2 sensor.tdc (count=16, seed=sensor)`
 
 ```
 independent 17.8   correlated 22.4
-independent 18.5   correlated 21.0
-independent 20.8   correlated 21.8
-independent 21.1   correlated 20.3
-independent 19.3   correlated 22.6
-independent 18.4   correlated 23.9
-independent 20.4   correlated 23.2
-independent 18.7   correlated 21.5
-independent 21.6   correlated 20.9
-independent 23.1   correlated 20.7
-independent 20.0   correlated 20.6
-independent 23.2   correlated 20.2
-independent 22.4   correlated 18.9
-independent 20.0   correlated 18.7
-independent 18.5   correlated 18.4
-independent 18.5   correlated 18.5
+independent 18.5   correlated 22.8
+independent 20.8   correlated 23.8
+independent 21.1   correlated 23.1
+independent 19.3   correlated 23.8
+independent 18.4   correlated 23.8
+independent 20.4   correlated 21.7
+independent 18.7   correlated 20.0
+independent 21.6   correlated 20.1
+independent 23.1   correlated 19.5
+independent 20.0   correlated 19.0
+independent 23.2   correlated 18.4
+independent 22.4   correlated 18.2
+independent 20.0   correlated 18.2
+independent 18.5   correlated 18.6
+independent 18.5   correlated 19.2
 ```
 
-The left column jumps about 20 at random. The right one wanders: up to 23.9, then
-down over ten rows to 18.4. Both have the **same spread** — correlation changes how
+The left column jumps about 20 at random. The right one wanders: up to 23.8, then
+down over seven rows to 18.2. Both have the **same spread** — correlation changes how
 the noise moves, not how big it is.
 
 ### The small print
@@ -412,9 +416,9 @@ the noise moves, not how big it is.
   what over-corrected control loops look like.
 - **Both engines, any size.** The correlated value is still computed from the row
   number, so a streamed run of a billion rows produces the same file as an in-memory
-  one, and memory stays flat. It remembers the last 64 rows: far enough that the
-  weight of anything older is negligible, near enough that the cost is about 20
-  nanoseconds a row.
+  one, and memory stays flat.
+- **It holds at any distance.** At `0.99`, rows 32 apart correlate at 0.72 and rows 64 apart
+  at 0.53. A stronger correlation does not make a run slower: it costs one draw a row.
 
 ## Details
 
@@ -428,7 +432,7 @@ the noise moves, not how big it is.
   it, so each value carries a real date.
 - **Inside a [`<mix>`](../constructs/mix.md) case or under `parent=`** the axis is
   still the run's: row 7 reads the series at 7, whichever branch produced it. A rare
-  "sensor stuck" branch punches holes in the wave without shifting it.
+  second case only leaves gaps in the wave; it does not shift it.
 
 ## See also
 

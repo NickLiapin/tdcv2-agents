@@ -10,7 +10,7 @@ parameter of that generator:
 </sequence>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 active
@@ -52,7 +52,7 @@ declare a named sequence and reference it with `${{Name}}` — see
 
 ## Common attributes
 
-These work on **every** generator; the rest depend on `type`.
+These are shared between generators; the rest depend on `type`.
 
 | Attribute | Required | What it does                                                                                                                                                                               |
 | :-------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,6 +60,11 @@ These work on **every** generator; the rest depend on `type`.
 | `name`    | no       | Makes this generator a **field** of its sequence, read as `${{Sequence.Field}}`. Without it the value joins the [sequence's own value](../core-concepts/sequences.md#a-composed-sequence) |
 | `if`      | no       | Branch condition inside a [conditional sequence](../core-concepts/sequences.md) — the first true `<gen>` wins                                                                             |
 | `comment` | no       | Free-form comment, ignored by the engine                                                                                                                                                   |
+
+`type` and `comment` work everywhere. [`running`](running.md), [`stat`](stat.md) and
+[`pool`](../pools/overview.md) take neither `name` nor `if`; [`formula`](formula.md) and a
+[`date` with `of=`](date.md#an-interval-a-date-measured-from-another-date) take `if` but not
+`name`. Each has a sequence of its own, so refer to that sequence instead.
 
 ## The generators
 
@@ -79,25 +84,26 @@ Each type has its own page, with every parameter and worked examples.
 | [`timeseries`](timeseries.md)            | A time series — trend + seasonality + noise                         |
 | [`pattern`](pattern.md)                  | A distribution shaped like a drawn curve                            |
 | [`http`](http.md)                        | Values answered by your own service, batch by batch                 |
+| [`pool`](../pools/overview.md)           | One whole member of a `<pool>` — a record, not a value              |
 | [`running`](running.md)                  | A total that carries down the column — a balance, a high-water mark |
 | [`stat`](stat.md)                        | One number for the whole run — an average, a total, a largest        |
 | [`formula`](formula.md)                  | Arithmetic over the other columns of the same row                   |
 
-**On presets.** The old `type="preset"` no longer exists. Algorithmic identifiers —
-UUIDs, IBANs, credit-card numbers, git SHAs, national IDs — are now
-[`template`](template.md) paths: global ones under the `common.` prefix (for example
+**Identifiers are templates.** UUIDs, IBANs, credit-card numbers, git SHAs, and national IDs
+are [`template`](template.md) paths: global ones under the `common.` prefix (for example
 `common.id.uuid`), country ones under their country (for example `usa.docs.ssn`). The
-full catalog lives on the [`template`](template.md) and
-[generators reference](../reference/generators.md) pages.
+[`template`](template.md) page and the [identifier catalog](../reference/identifiers.md)
+list the paths; the [pack catalogue](run scripts/find-packs.mjs) shows which pack holds
+what.
 
 ## Declared shares, or a draw from a source
 
 Two kinds of generator sit side by side in that table, and they answer "how often does
 each value appear?" differently. It is worth knowing which one you are holding.
 
-**You declared the shares — you get them exactly.** Where the values are written out in
-the config, TDC lays the quota across the rows and then shuffles it. `percent="30,70"`
-is 30 and 70, not "about". Left unset, the shares are equal, and equal is exact too:
+**You declared the shares — you get them exactly.** TDC deals the shares in windows of
+rows and shuffles the order inside each window. `percent="30,70"` is 30 and 70 in every
+100 rows, not "about". Left unset, the shares are equal, and equal is exact too:
 
 `10 values over 1000 rows`
 
@@ -105,15 +111,18 @@ is 30 and 70, not "about". Left unset, the shares are equal, and equal is exact 
 text:  100 100 100 100 100 100 100 100 100 100
 ```
 
-That covers [`text`](text.md) and [`<mix>`](../constructs/mix.md), and
+That covers [`text`](text.md) and [`<mix>`](../constructs/mix.md),
 [`number`](number.md) **when its `percent` splits `length` groups** — `length="2,3"
-percent="70,30"` over a thousand rows is 700 and 300 exactly.
+percent="70,30"` over a thousand rows is 700 and 300 exactly — and a plain
+[`file`](file.md) list, whose lines count as equal shares. A run that stops partway
+through a window gets approximate shares in that last window; see
+[Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).
 
 > [!CAUTION]
 > **`missing=` on the same generator changes the counts**
 >
-> The quota is laid over the whole column first, and `missing=` then blanks cells without
-> regard to which value they hold. So `percent="90,10" missing="0.5"` over a thousand rows
+> The shares are dealt first, and `missing=` then blanks cells without regard to which
+> value they hold. So `percent="90,10" missing="0.5"` over a thousand rows
 > gives about 450 / 50 / 500 blank: the RATIO of the surviving values is still 90:10, and
 > the absolute counts are not what `percent` alone would give.
 >
@@ -122,37 +131,42 @@ percent="70,30"` over a thousand rows is 700 and 300 exactly.
 > values, which is 20%, not the 10% asked for. If you need an exact number of a value in the
 > finished file, keep `missing=` off that generator.
 
-A plain numeric range is the other kind. `value="1..10"` draws, and over a thousand rows
-the ten values come out `97 84 106 112 107 102 90 95 86 121` — the spread of a draw, not
-a quota. The rule is what the config wrote down: shares written out are honoured exactly,
-a range is reached into.
+A [`number`](number.md) value is the other kind. `value="1..10"` draws, and over a
+thousand rows the ten values come out `108 93 110 90 83 95 110 101 101 109` — the spread of
+a draw, not a quota. A list in `number`, such as `value="10,20,35"`, is drawn from the same
+way. When the counts matter, write the list in `text`.
 
-**You pointed at a source — you get a draw.** A [file](file.md) or a
-[pool](../pools/overview.md) is a set you reach into, once per row, independently. Over
-the same 1000 rows the counts land where chance puts them:
+**You pointed at a pool — you get a draw.** A [pool](../pools/overview.md) is a set you
+reach into, once per row, independently. Over the same 1000 rows the counts land where
+chance puts them:
 
-`the same 10 values, read from a source`
+`the same 10 values, read from a pool`
 
 ```
-file:   81  88  93  97  98 102 103 105 111 122
-pool:   90  92  95  97 100 102 104 105 106 109
+pool:   82  82  90  94 104 105 106 110 111 116
 ```
 
 This is not a weaker version of the first. Nobody declared a proportion, so there is
-none to honour — a source behaves the way drawing from a hat behaves, which is what
-makes it look like real usage rather than a rota.
+none to honor — a pool behaves the way drawing from a hat behaves, which is what makes
+it look like real usage rather than a rota.
 
-**When a source needs proportions, it takes them from the data.** A CSV that knows how
+**When a file needs proportions, it takes them from the data.** A CSV that knows how
 often each item sells says so in a column, and
-[`weight="sales"`](../guides/coherent-data.md) makes the draw follow it — exactly, like
-`percent`. That is the honest place for the numbers: a catalog of 3,000 items has its
-frequencies in the file, not in your config.
+[`weight="sales"`](../guides/coherent-data.md) makes the rows follow it, dealt in
+windows like `percent`. That is the honest place for the numbers: a catalog of 3,000
+items has its frequencies in the file, not in your config. When the weights add up to a
+large number, the window is that long too, and in practice the result is a weighted random
+choice.
 
-## Formatting on any generator
+## Formatting a generated value
 
-A handful of attributes work on **any** `type`. The value is generated as usual,
+A handful of attributes work on almost any `type`. The value is generated as usual,
 then reshaped on its way out. The generator itself is unaffected by which of these
 you attach.
+
+`formula`, `running`, `stat`, `pool`, and a `date` with `of=` refuse the attributes below
+(`TDC015`). Format those where the value is printed: `${{Total|mask:x}}`. See the
+[generator reference](../reference/generators.md) for the rule.
 
 ### `case=` / `mask=` — letter case and display masks
 
@@ -173,13 +187,13 @@ the columns line up.
 <data>${{Raw}}  ->  lower: ${{Low}}  |  upper: ${{Up}}</data>
 ```
 
-`./run cities.tdc`
+`tdcv2 cities.tdc`
 
 ```
 New York  ->  lower: new york  |  upper: NEW YORK
-Chicago   ->  lower: chicago   |  upper: CHICAGO
-Denver    ->  lower: denver    |  upper: DENVER
-Austin    ->  lower: austin    |  upper: AUSTIN
+Chicago  ->  lower: chicago  |  upper: CHICAGO
+Denver  ->  lower: denver  |  upper: DENVER
+Austin  ->  lower: austin  |  upper: AUSTIN
 ```
 
 `mask=` does the same for identifiers that should read as formatted: a bare
@@ -201,7 +215,7 @@ values should be a failure, not a silent repeat.
 Both are read by the three generators that have an **order to walk**: `text` (its
 comma-separated list), `file` (its lines or CSV column) and `date` (its `range=`, walked
 in `step=` units). On any other type there is nothing to walk — a draw never runs out —
-so the engine refuses them (TDC015) rather than accepting a request it cannot honour.
+so the engine refuses them (TDC015) rather than accepting a request it cannot honor.
 
 ```xml
 <sequence name="Rand"><gen type="text" value="Jan,Feb,Mar"/></sequence>
@@ -210,7 +224,7 @@ so the engine refuses them (TDC015) rather than accepting a request it cannot ho
 <data>random=${{Rand}}   sequential=${{Seq}}</data>
 ```
 
-`./run order.tdc (7 rows)`
+`tdcv2 order.tdc (7 rows)`
 
 ```
 random=Feb   sequential=Jan
@@ -236,7 +250,7 @@ is source value _r_×N+_k_:
 <sequence name="Step"><gen type="text" value="created,paid,shipped,delivered" repeat="4" order="sequential"/></sequence>
 ```
 
-`./run steps.tdc (3 rows)`
+`tdcv2 steps.tdc (3 rows)`
 
 ```
 created,paid,shipped,delivered
@@ -267,10 +281,10 @@ cells (missing-completely-at-random gaps); `anomaly=` injects outliers so a
 downstream pipeline or model has something abnormal to cope with. Both attach to the
 generator like `case=` and are applied after the value is produced.
 
-Both attach to any generator and change what the column looks like as a whole — some
+Both change what the column looks like as a whole — some
 cells empty, a few values far out of range — rather than how the underlying value is
 drawn. They differ in what they can act on: `missing=` blanks a cell whatever was in it,
 while `anomaly=` **multiplies**, so it only bites on values that read as numbers. A
 numeric string from a `text` list is multiplied; a name beside it is passed through
-unchanged, and a list with no numbers at all is refused outright. Full rules on
+unchanged, and a `text` list with no numbers at all is refused. Full rules on
 **[Anomalies & missing values](../guides/anomalies.md)**.

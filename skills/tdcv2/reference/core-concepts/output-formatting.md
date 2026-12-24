@@ -49,12 +49,12 @@ A record can span several lines. You describe them once and the block repeats:
 </tdc>
 ```
 
-`./run demo.tdc (count=2)`
+`tdcv2 demo.tdc (count=2)`
 
 ```
 name=Bob
 age=30
-name=Alice
+name=Bob
 age=28
 ```
 
@@ -73,7 +73,7 @@ together by one condition. A stray tag directly inside `<block>` is an error, no
 skip — that catches a misplaced [`<gen>`](../generators/overview.md) or a mistyped tag
 before it corrupts your output:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 error[TDC013]: <foo> is not allowed directly inside <block>
@@ -110,7 +110,7 @@ last one. Guard the whole line with `if`: when the expression is false, neither 
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 name=Alice
@@ -140,11 +140,6 @@ directly in a `<line>` — declare a named [`<sequence>`](sequences.md) (or a
 [`<mix>`](../reference/tags.md)) in [`<env>`](configuration.md) and reference it with
 `${{Name}}`. This keeps _what the data is_ separate from _how it's laid out_.
 
-There's a related limit: an [`advanced_regex`](../generators/advanced-regex.md)
-generator used from inside the output can't use the weighted-choice form `(?%{...})`,
-because exact percentages need a sequence context with a known `count`. Declare it as a
-named sequence in `<env>` instead.
-
 ## `<data>` — raw text
 
 `<data>` holds **raw text**. Everything between the opening `<data>` and its `</data>`
@@ -159,7 +154,7 @@ CSV, SQL, or any other format built out of those characters:
 <line><data><tag> = "value", {key: 42}</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 <tag> = "value", {key: 42}
@@ -189,7 +184,7 @@ all reach the output exactly as you typed them:
 <line><data>      hello   </data><data>|end</data></line>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
       hello   |end
@@ -223,7 +218,7 @@ it and disappear:
 </block>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 CREATE TABLE customers (
@@ -231,8 +226,8 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'James', 'Berlin');
-INSERT INTO customers VALUES (2, 'John', 'Paris');
+INSERT INTO customers VALUES (1, 'Douglas', 'Berlin');
+INSERT INTO customers VALUES (2, 'Jeremy', 'Paris');
 ```
 
 The extra spaces after `id` and `name` are doing alignment work — nothing lines the
@@ -259,7 +254,7 @@ Inside `<data>`, `${{Name}}` is replaced by that sequence's value on the current
 </block>
 ```
 
-`./run demo.tdc (Name = person name, Age = 18..80)`
+`tdcv2 demo.tdc (Name = person name, Age = 18..80)`
 
 ```
 Name: James, age: 72
@@ -278,7 +273,7 @@ For each `${{Name}}`:
 3. **An undeclared name** (a typo, a forgotten declaration) → error `TDC193`, with a
    suggestion:
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
 error[TDC193]: "Nmae" is not a declared sequence — it would be printed literally
@@ -308,7 +303,7 @@ then the filter reshapes it. Here a raw nine-digit US SSN gets a display mask:
 <data>${{Ssn}}  ->  ${{Ssn | mask:xxx-xx-xxxx}}</data>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 407963258  ->  407-96-3258
@@ -322,8 +317,11 @@ The full set — `mask`, `upper`/`lower`/`capitalize`/`title`, `slice`, `replace
 
 ### Where interpolation does _not_ run
 
-- **Not in attributes.** Interpolation happens only in `<data>` text, never inside a
-  tag's attribute value.
+- **Not in attributes, with one exception.** The `value=` of a
+  [`template`](../generators/template.md) generator may name a column,
+  `value="common.vehicle.model.${{Brand}}"`; see
+  [Coherent & relational data](../guides/coherent-data.md). In any other attribute the
+  braces are literal text, and `check` refuses them (`TDC263`).
 - **No nesting.** Interpolation is single-pass. If a sequence value itself contains
   `${{Something}}`, that inner marker is **not** processed again — it goes out as-is.
 
@@ -350,7 +348,7 @@ still renders normally. The classic use is "JSON without a trailing comma": a se
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -394,7 +392,7 @@ All fixtures live inside [`<env>`](configuration.md) and, like the block, hold
 </tdc>
 ```
 
-`./run demo.tdc (count=3)`
+`tdcv2 demo.tdc (count=3)`
 
 ```
 [
@@ -407,17 +405,14 @@ All fixtures live inside [`<env>`](configuration.md) and, like the block, hold
 The `[` printed exactly once at the top and the `]` exactly once at the bottom, whether
 `count` is 3 or 3,000.
 
-Two caveats, both enforced:
+Three rules:
 
 - **Interpolation DOES run in fixtures.** A `${{Name}}` reads the row the fixture stands
-  beside: `<before>` sees the first row, `<after>` the last, and the per-card and per-line
+  beside: `<before>` sees the first row, `<after>` the last, and the per-record and per-line
   fixtures the row they wrap. That is what lets a record put its own fields around a nested
-  list. (This is one of the few behaviours the reference implementation had to be corrected
-  on: it printed the braces literally while all four ports expanded them.)
-- **Generators don't run in fixtures either.** A `<gen>`, `<mix>`, or `<switch>` inside
-  a fixture is error `TDC131`. This used to fail silently: a `value="500..999"`
-  generator in a fixture always emitted `500`, the low bound, which looked like a real
-  value.
+  list.
+- **Generators don't run in fixtures.** A `<gen>`, `<mix>`, or `<switch>` inside a fixture
+  is error `TDC131`.
 - **Conditions work in fixtures, and fixtures are checked.** A `<line if="…">` or a
   `<data if="…">` in a fixture reads the same row as its `${{Name}}` — `<before>` the first,
   `<after>` the last — so `<before><line if="Mode == full">` prints a header only when the
@@ -441,7 +436,7 @@ sides non-empty, which is what lets `%` itself appear in the wrapper:
 
 With `inject="[%]"` and `<data>Name: [Name]</data>`:
 
-`./run demo.tdc (inject=[%])`
+`tdcv2 demo.tdc (inject=[%])`
 
 ```
 Name: James

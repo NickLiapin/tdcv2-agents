@@ -41,15 +41,15 @@ up, and the share that reaches the file is nowhere in the text:
 </tdc>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 tdcv2: assert failed: every shipped order should carry a tracking number
-  Tracked == 700   with Tracked = 522
+  Tracked == 700   with Tracked = 527
 ```
 
 Nothing else in TDC has an opinion about this config. It parses, it validates, it runs,
-and 178 shipped orders come out with an empty tracking number. That is the failure an
+and 173 shipped orders come out with an empty tracking number. That is the failure an
 assertion is for.
 
 The exit code is 1, so CI stops on it.
@@ -102,7 +102,7 @@ and is refused:
 <assert that="Amount > 0" says="every amount is positive"/>
 ```
 
-`./run amounts.tdc`
+`tdcv2 amounts.tdc`
 
 ```
 tdcv2: assert ("Amount > 0"): "Amount" is not the same on every row, so this would have checked the first row and called the run verified. A whole-run assertion reads whole-run values: give it a <gen type="stat" of="Amount" op="…"/> column, or _total. To state it of every row instead, write each= rather than that=.
@@ -138,7 +138,7 @@ When a row breaks it, the run stops **on that row** and says which:
 <assert each="Fee >= 0" says="a fee is never negative"/>
 ```
 
-`./run fees.tdc (20 rows)`
+`tdcv2 fees.tdc (20 rows)`
 
 ```
 tdcv2: assert failed on row 16: a fee is never negative
@@ -158,11 +158,17 @@ objects gets the same refusal: `toArray()` and `toColumns()` check every row, `i
 checks each row just before handing it over, and `getAt(i)` checks the row it returns.
 Every library does the same under its own spelling (`to_array`, `ToArray`…). In Rust the
 whole run is made when the object is created, so there the refusal arrives at creation.
+A Parquet file is checked the same way, row by row, before each row is written.
 
-That last point is why a config with an `each=` assertion **runs on one thread**. Workers
-each own a range of rows and would each stop at their own first failure, so the row a
-reader is shown would be whichever thread got there — a different number from the same
-config and the same seed. An explicit `--jobs` says so and carries on single-threaded.
+**It names the same row however many threads run.** With `--jobs`, each thread checks its
+own range of rows, in order. When rows fail in several ranges, the run reports the failure
+from the earliest range: the row a single thread would have stopped on, with the same
+message. Threads working on later ranges stop as soon as an earlier one fails. On stdout,
+the rows before the failing one are printed; a file named with `-o` is left as it was.
+
+Before 0.5.3, a config with an `each=` assertion ran on one thread, even with `--jobs`.
+The check itself costs a few percent; one thread instead of many made a large run several
+times slower. Now the run is split like any other.
 
 Otherwise there is no engine consequence: unlike `that=`, a per-row assertion needs no
 `stat` column, so a config with one still streams. See
@@ -177,7 +183,7 @@ Otherwise there is no engine consequence: unlike `that=`, a per-row assertion ne
 
 A `that=` assertion reads `stat` columns, and `stat` already routes a config to the
 in-memory engine — so it adds no engine consequence of its own. An `each=` assertion adds
-none either, beyond staying single-threaded. See
+none either: the config streams, and `--jobs` splits it. See
 [large outputs](../guides/large-outputs.md).
 
 ## See also

@@ -18,7 +18,7 @@ things: an optional [`<env>`](../reference/tags.md) (generation parameters,
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 id=1
@@ -46,18 +46,20 @@ with `error[TDC001]: document has no <tdc> root element`. It holds an optional `
 
 | Attribute          | Required | What it does                                                    |
 | :----------------- | :------- | :-------------------------------------------------------------- |
-| `version` / `v`    | no       | Minimum DSL version the file needs                              |
+| `version` / `v`    | no       | Minimum version of the TDC language the file needs              |
 | `regex_max_length` | no       | Global length cap for [`type="regex"`](../generators/regex.md) |
 | `comment`          | no       | Free-form comment, ignored by the engine                        |
 
 ### `version` (alias `v`)
 
-Declares the minimum DSL version the file relies on. If `version` — or its short alias
-`v` — is higher than the running engine's version, the file is rejected outright: a
-newer DSL may use [generators](../generators/overview.md), conditions, or syntax the
-older engine doesn't understand, and quietly producing wrong data would be worse than
-stopping. Use it when a config depends on a feature added in a specific release and you
-want an out-of-date engine to fail clearly instead of confusingly.
+Declares the minimum version of the TDC **language** the file relies on. The language has a
+version of its own, separate from the version of the program: it is `0.1.0`, whatever
+`tdcv2 --version` prints. If `version` — or its short alias `v` — is higher than that, the
+file is rejected outright: a newer language may use
+[generators](../generators/overview.md), conditions, or syntax this engine doesn't
+understand, and quietly producing wrong data would be worse than stopping. So write
+`version="0.1.0"`, or leave the attribute out. A release number such as `version="0.6.0"` is
+refused.
 
 <!-- doc-check: skip the error's location line embeds a machine temp path -->
 
@@ -67,14 +69,12 @@ want an out-of-date engine to fail clearly instead of confusingly.
 </tdc>
 ```
 
-`./run future.tdc`
+`tdcv2 future.tdc`
 
 ```
 error[TDC005]: TDC document version "9.9.9" is newer than this runtime (0.1.0)
 note: Update TDC before processing this file; newer DSL features may not exist in this runtime.
 ```
-
-Leaving the version off is still allowed, so older configs keep working.
 
 ### `regex_max_length`
 
@@ -94,7 +94,7 @@ several long patterns share one config and you want a single place to raise the 
 </tdc>
 ```
 
-`./run token.tdc`
+`tdcv2 token.tdc`
 
 ```
 MURI40FXS16A2ABROOBQFGMSDBLWP3TCDTA16VVK
@@ -105,7 +105,7 @@ NPJ3PVSU1NGARTRDQHT92IHGWJZVUST4531IOEAW
 Without the raised cap, the same pattern fails before a single row is generated — the
 default ceiling is 32:
 
-`./run token.tdc   (no regex_max_length)`
+`tdcv2 token.tdc   (no regex_max_length)`
 
 ```
 error[TDC097]: invalid regex generator pattern: regex can produce 40 characters, which exceeds regex_max_length=32
@@ -137,7 +137,7 @@ it never reaches the output. Use it to record what a file is for, or who owns it
 </tdc>
 ```
 
-`./run accounts.tdc`
+`tdcv2 accounts.tdc`
 
 ```
 acct-100
@@ -149,7 +149,7 @@ acct-101
 `<block>` describes the layout of one record, and it's the one child `<tdc>` can't do
 without. A config with an `<env>` but no `<block>` has nothing to render:
 
-`./run no-block.tdc`
+`tdcv2 no-block.tdc`
 
 ```
 error[TDC002]: <tdc> has no <block> child — nothing to render
@@ -202,7 +202,7 @@ when you want a quick 3-row smoke test out of a config that normally produces th
 </env>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
 id=1
@@ -210,9 +210,11 @@ id=2
 id=3
 ```
 
-For most generators a short run is a prefix of a long one: the three rows you get from
-`count="3"` are the first three rows of `count="1000"`. Exact-proportion and uniqueness
-layouts are the exception, and [Determinism & proportions](determinism.md) explains why.
+A short run is the beginning of a long one: the three rows you get from `count="3"` are
+the first three rows of `count="1000"`, shares from `percent` included. The exceptions are
+combinations kept unique by `uniq` and whatever describes the whole run, such as `_total`;
+[Determinism & proportions](determinism.md#a-long-run-starts-with-the-short-one)
+lists them all.
 
 ### `seed`
 
@@ -231,12 +233,12 @@ because a config handed to someone else without one will not give them the data 
 
 Run it twice — byte for byte identical:
 
-`./run names.tdc   (run 1  |  run 2)`
+`tdcv2 names.tdc   (run 1  |  run 2)`
 
 ```
-Robert     Robert
-John       John
-James      James
+Michael    Michael
+Marcus     Marcus
+Phillip    Phillip
 ```
 
 Change the seed and you get a different set that's just as stable. The full story,
@@ -255,24 +257,25 @@ the examples above produce English names with no extra configuration.
 </env>
 ```
 
-`./run names.tdc  (local=en)`
+`tdcv2 names.tdc  (local=en)`
 
 ```
-Robert
-John
-James
+Michael
+Marcus
+Phillip
 ```
 
 Switching the locale is how you get the same layout in another language, which makes it
-an easy way to demo localization. With `local="ru"` the identical config draws from the
-Russian name pack instead:
+an easy way to demo localization. Only `en` comes with TDC; install any other locale first,
+for example with `tdcv2 pack add ru`. With `local="ru"` the identical config then draws from
+the Russian name pack instead:
 
-`./run names.tdc  (local=ru)`
+`tdcv2 names.tdc  (local=ru)`
 
 ```
 Владимир
 Сергей
-Александр
+Степан
 ```
 
 Only the _data_ changes — the structure, the seed behavior, and everything else stay
@@ -302,7 +305,7 @@ would be substituted and nothing would be said. Repeat the name in the `<data>` 
 </block>
 ```
 
-`./run bracket.tdc`
+`tdcv2 bracket.tdc`
 
 ```
 id=1
@@ -354,7 +357,7 @@ per-line wrappers. They let a single config emit a complete file — a JSON arra
 </tdc>
 ```
 
-`./run array.tdc`
+`tdcv2 array.tdc`
 
 ```
 [
@@ -383,15 +386,13 @@ comes first has no parent to filter against. The full model is in
 
 Writing `<env … />` is error `TDC014`:
 
-`./run selfclose.tdc`
+`tdcv2 selfclose.tdc`
 
 ```
 error[TDC014]: <env/> cannot be self-closing — its attributes and children would be ignored
 ```
 
-This guards against a silent-data bug: a self-closing `<env>` used to drop both `count`
-and `seed`, so a config that asked for three seeded records quietly produced ten on a
-random seed instead. Always write the full `<env> … </env>` form.
+Always write the full `<env> … </env>` form.
 
 ## Next
 

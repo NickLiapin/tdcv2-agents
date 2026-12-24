@@ -9,11 +9,11 @@ Two packages: the library, and the command line as a `dotnet tool`.
 ## Getting it
 
 > [!TIP]
-> **On NuGet — version 0.4.0**
+> **On NuGet — version 0.7.0**
 >
 >
 > ```bash
-> dotnet add package Tdcv2 --version 0.4.0
+> dotnet add package Tdcv2 --version 0.7.0
 > ```
 >
 > The starter data packs are embedded in the assembly, so it works with nothing else
@@ -21,7 +21,7 @@ Two packages: the library, and the command line as a `dotnet tool`.
 > on your PATH:
 >
 > ```bash
-> dotnet tool install --global Tdcv2.Cli --version 0.4.0
+> dotnet tool install --global Tdcv2.Cli --version 0.7.0
 > ```
 >
 
@@ -60,8 +60,11 @@ var data = new Tdc(new Tdc.Options
 });
 
 Tdc.Row first = data[0];
-Console.WriteLine(first["Address.city"]);          // a compound's field
-Console.WriteLine(first.Nested()["Address"]);      // or the whole address at once
+Console.WriteLine(first["Address.city"]);  // a compound's field
+
+// or the whole address at once
+var address = (IReadOnlyDictionary<string, string>)first.Nested()["Address"];
+Console.WriteLine(address["city"]);
 ```
 
 A sequence that does not apply to a row returns `null`, never `""`. A column declared
@@ -77,6 +80,9 @@ that happened to be empty.
 | `NowMillis`                    | Pin the clock, so a test asserting on a date does not expire overnight |
 | `PacksDir`, `DataPaths`        | Where packs and `@data/…` sources are found                            |
 | `BaseDir`                      | What a relative `src=` is relative to                                  |
+| `Engine` | `1`, `2` or `3` — asks for one engine. `2` throws on a config it cannot stream. `3` hands a config it cannot build to engine 1, and `EngineChoice.Downgraded` is then `true`; it throws only on a `<uniq>` group too tight to repair on disk |
+| `Mode` | `"memory"` or `"disk"` — the same choice as [`--mode`](../reference/cli.md). `Engine` wins over it |
+| `OnProgress` | A callback `(phase, done, total)`. A long run calls it hundreds of times, so keep it cheap |
 
 `Diagnostics` carries anything the config was warned about but not refused for; errors
 are thrown from the constructor, so whatever is left there is worth saying and not worth
@@ -93,11 +99,13 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();                              // Jones
-tdc.country.usa.docs.ssn();                         // 699209702, with its real check digits
+tdc.person.lastName();                              // Price
+tdc.country.usa.finance.aba_routing();              // 119939949, with its real check digit
 tdc.person.lastName.many(5);                        // five of them
 Quick.Seed("demo").locale("ru").person.lastName();  // pinned and in Russian
 ```
+
+The last line reads the Russian pack, which you install first: `tdcv2 pack add ru`.
 
 This is the one part of the library that is `dynamic`, and deliberately: an address
 is a path through data rather than a fixed set of members, and a class per pack

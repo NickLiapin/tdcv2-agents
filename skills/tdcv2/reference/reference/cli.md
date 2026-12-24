@@ -10,11 +10,11 @@ tdcv2 <input.tdc> [options]
 > [!NOTE]
 > **Where `tdcv2` comes from**
 >
-> `npm install -D tdcv2@0.4.0`, `pip install tdcv2==0.4.0` and `cargo install tdcv2@0.4.0` each put `tdcv2` on
-> your PATH from the package that carries the library. Maven and NuGet have no equivalent of
-> npm's `bin`, so for Java and C# the command line is a second artefact —
-> [Installation](../getting-started/installation.md) has the tab for each. An alias makes
-> every command on this page read the same. Everything below is identical whichever
+> `pip install tdcv2==0.7.0` and `cargo install tdcv2@0.7.0` put `tdcv2` on your PATH, from the package that
+> carries the library. `npm install -D tdcv2@0.7.0` puts it in the project's `node_modules/.bin`, so
+> write `npx tdcv2@0.7.0` there. Maven and NuGet have no equivalent of npm's `bin`, so for Java and C#
+> the command line is a second artefact — [Installation](../getting-started/installation.md)
+> has the tab for each. An alias makes every command on this page read the same. Everything below is identical whichever
 > implementation you run.
 
 Besides generating, the CLI has `tdcv2 init` and `tdcv2 pack` for setup and data — see
@@ -27,11 +27,11 @@ Besides generating, the CLI has `tdcv2 init` and `tdcv2 pack` for setup and data
 | :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-o, --output <path>`   | Write to a file. Without it, output goes to stdout. A path ending in `.parquet` selects the [Parquet](../guides/typed-output-parquet.md) writer — the only way to get it. The file appears only when the run finishes: it is written as `<path>.partial` and renamed, so a run that fails leaves an existing file as it was and creates none |
 | `--seed <seed>`         | Override the `seed` from `<env>`                                                                                                                                                                                                                                                                                                              |
-| `--count <n>`           | Override the `count` from `<env>` — a non-negative integer                                                                                                                                                                                                                                                                                    |
+| `--count <n>`           | Override the `count` from `<env>` — a non-negative integer, digits only                                                                                                                                                                                                                                                                       |
 | `--locale <loc>`        | Override the locale (default `en`)                                                                                                                                                                                                                                                                                                            |
 | `--now <date>`          | Pin the clock that `today`, `now` and `b_day` read                                                                                                                                                                                                                                                                                            |
 | `--data-path <dir>`     | Add a data folder for `@data/…` (repeatable)                                                                                                                                                                                                                                                                                                  |
-| `--jobs <n>`            | Number of worker threads, a positive integer (TDC picks one by default)                                                                                                                                                                                                                                                                       |
+| `--jobs <n>`            | Number of worker threads, a positive integer (TDC picks one by default; Rust accepts it and stays on one thread)                                                                                                                                                                                                                              |
 | `--mode <memory\|disk>` | Engine: `disk` (default) or `memory`                                                                                                                                                                                                                                                                                                          |
 | `--engine <1\|2\|3>`    | Force a specific engine (advanced)                                                                                                                                                                                                                                                                                                            |
 | `--disk`                | Shortcut for `--mode disk` — already the default                                                                                                                                                                                                                                                                                              |
@@ -56,20 +56,20 @@ The examples below all use this `demo.tdc`:
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 Id,City,Status
-1,Moscow,closed
-2,Berlin,new
+1,Moscow,new
+2,Berlin,closed
 3,Paris,closed
-4,Moscow,new
-5,Berlin,closed
-6,Paris,new
-7,Moscow,new
-8,Berlin,active
-9,Paris,active
-10,Moscow,active
+4,Moscow,active
+5,Berlin,active
+6,Paris,closed
+7,Moscow,closed
+8,Berlin,new
+9,Paris,new
+10,Moscow,new
 ```
 
 ## `--seed` — override the randomness
@@ -80,10 +80,12 @@ seed, so only `Status` changes.
 
 ## `--count` — how many rows
 
-`--count 4` renders four rows. Positional columns (counters, cycling text) give
-you the first four values of the same sequence; exact-proportion columns (`percent`,
-`<mix>`) and `uniq` recompute against the new total. See
-[Determinism & proportions](../core-concepts/determinism.md).
+`--count 4` renders four rows, and they are the first four rows of the ten above: every
+column, `Status` included, continues the same series whatever the count. Shares such as
+`percent` are exact in every full window of rows, 100 for whole-number percents. What
+describes the whole run does change with the count: `uniq`, a `stat`, a `pattern` stretched
+over the run, and built-ins such as `_total` and `_last`. See
+[Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).
 
 ## `--output` — write to a file
 
@@ -96,7 +98,8 @@ tdcv2 demo.tdc -o out.csv
 ## `--locale` — the language of template data
 
 Template generators (names, cities) default to English; `--locale ru` switches the whole
-file to Russian, field for field.
+file to Russian, field for field. An address with no data in that language is refused before
+the first row (`TDC217`).
 
 ## `--now` — pin the clock
 
@@ -126,14 +129,15 @@ tdcv2: invalid --now "yesterday" — expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss 
 ## `--data-path` — external data
 
 When a config reads `src="@data/…"`, the CLI needs to know where `data/` lives. Pass it
-with `--data-path` (repeatable — the folders are searched in order):
+with `--data-path`. The option is repeatable, and the folders are searched from the last one
+to the first: when two of them hold the same file, the folder named last wins.
 
 ```bash
 tdcv2 demo.tdc --data-path ./data --data-path ./private-data -o out.csv
 ```
 
 A bare relative `src="names.txt"` is looked up next to the `.tdc` file first, then in the
-`--data-path` folders.
+`--data-path` folders, in the same order.
 
 ## Speed and engines — `--jobs`, `--mode`, `--engine`
 
@@ -143,9 +147,10 @@ itself whether to parallelize. In short:
 - **`--jobs N`** — set the worker count by hand. This is **only about speed**: the output
   is byte-identical to a single-threaded run.
 - **`--mode memory`** — the small in-RAM engine, an escape hatch for small datasets and
-  the object API. It produces the **same values** as the other engines
-  ([determinism](../core-concepts/determinism.md)); it simply holds every column in RAM
-  instead of streaming it.
+  the object API. It holds every column in RAM instead of streaming it, and produces the
+  **same values** as the other engines ([determinism](../core-concepts/determinism.md)). The
+  exceptions are a `<uniq>` group and `uniq="true"` on a compound sequence: this engine
+  arranges their rows differently from engine 3.
 - **`--engine 1|2|3`** — force a specific engine; `--stream` is a legacy alias for
   `--engine 2`. `--mode` describes a cost instead, and a run that describes a cost may still
   be handed to a different engine.
@@ -160,8 +165,10 @@ itself whether to parallelize. In short:
   say. [Which engine runs your
   config](../guides/large-outputs.md#which-engine-runs-your-config) lists the shapes.
 
-TDC works out how many threads fit in this machine's RAM and uses that many, so on a weak
-machine a run just takes longer instead of dying halfway through. Full details in
+TypeScript and Python work out how many threads fit in this machine's RAM and start no more
+than that, so on a weak machine a run takes longer instead of dying halfway through. Java and
+C# take up to every core but one and do not look at the memory: if a run is short of RAM
+there, set `--jobs` by hand. Rust runs on one thread. Full details in
 [Large outputs](../guides/large-outputs.md).
 
 ## `--progress` — watching a long run
@@ -216,12 +223,12 @@ be a number this run might never reach, and a progress bar built on it would jum
 is the one thing a progress bar must not do. Draw the phase and its own numbers; they are
 always true.
 
-`uniq-repair` carries no `done`/`total` on a parallel run — the arrangement is worked out
-in one call there rather than in steps that could be counted — so it reports the phase
-alone. On a large `uniq` run
-No one of them dominates: measured at 6,000,000 rows over 900,000,000 possible pairs,
-writing the rows took 17 seconds, hashing every tuple 12, sorting the piles 3 and the repair
-7, of about 40 in all.
+On a parallel run `uniq-repair` has both `done` and `total` at `0`: the arrangement is worked
+out in one call there, not in steps that could be counted. Show the phase without a bar.
+
+No single phase dominates a large `uniq` run. Measured at 6,000,000 rows over 900,000,000
+possible pairs, writing the rows took 17 seconds, hashing every tuple 12, sorting the piles 3
+and the repair 7, of about 40 in all.
 
 Within a phase the numbers only ever rise, and a phase ends at its own total — so a bar
 drawn from them never jumps backwards and never stops short of full. `uniq-repair` is
@@ -238,9 +245,7 @@ has not moved for minutes means the process is gone, whatever the content still 
 
 That heartbeat is best-effort, and worth knowing precisely. It is a timer inside the same
 process, so a stretch of uninterrupted computation can hold it off: measured on a
-1,500,000-row `uniq` run, the longest silence was 10.9 seconds, during the repair. Before
-the timer existed the same shape of run went 2 minutes 16 seconds without a write while
-perfectly healthy — long enough for a watcher following this page to call it dead. Judge
+1,500,000-row `uniq` run, the longest silence was 10.9 seconds, during the repair. Judge
 liveness in minutes, not seconds, and it holds.
 
 It needs `-o` — the status file lives beside the output, so without an output there is
@@ -257,13 +262,20 @@ writer works in, and there is no moment inside one where a partial group means a
 If the percent ever runs to the end and then starts again, that is a run being walked
 twice — worth reporting as a bug rather than living with.
 
-The same channel is on the library in every implementation, as a callback taking
-`(phase, done, total)`.
+The same channel is on the library in every implementation, as a callback. In TypeScript
+`onProgress` receives one object, `{ phase, done, total }`; in Python, Java, C# and Rust the
+callback takes three arguments, `(phase, done, total)`.
 
 ## `tdcv2 check`
 
 Reads a config, validates it, and generates nothing. What you want in a pre-commit hook
-or a CI step: it answers "would this run?" without spending the time to run it.
+or a CI step: it finds the mistakes in a config without spending the time to run it.
+
+`check` draws no values, but it counts what the config writes down. A `<uniq>` group of lists and
+ranges that cannot make enough different rows is `TDC341`, and a list or a date range with
+`cycle="false"` that is shorter than the run is `TDC340`. What it cannot count shows only in the
+run, with exit code 1: the same two over a pack or a file, or with `parent=` or `if=` on a member,
+and `uniq="true"` on one sequence.
 
 ```bash
 tdcv2 check demo.tdc
@@ -283,7 +295,8 @@ tdcv2: runs on engine 2 (streaming): every column can be built one row at a time
 The second line says which engine will run the config — 1 in memory, 2 streaming, 3 exact
 on disk — and why it went there: `uniq="true" on "Code"`, say, sends a run to engine 1.
 That is where its memory goes, so it is worth knowing before a big run. `--brief` leaves
-the line out.
+the line out. A config that names `engine="2"` or `mode="stream"` and cannot be built there gets
+`TDC342` instead, with the sentence the run would stop with, and exit code 1.
 
 Warnings do not fail the check — they are printed and the exit code stays `0`, because a
 warning describes something that works but probably is not what you meant. Only an error
@@ -316,7 +329,8 @@ tdcv2 format -w demo.tdc     # rewrite the file in place (-w / --write)
 ```
 
 Formatting **never changes** what a config generates. If the file has a syntax error,
-the formatter reports it and leaves the file untouched (exit code 1).
+the formatter reports it and leaves the file untouched (exit code 1). It takes one file at a
+time.
 
 ## Exit codes
 

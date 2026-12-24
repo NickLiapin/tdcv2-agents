@@ -27,17 +27,17 @@ returns the value stored under that key. Unlike
 </tdc>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 US -> USD
-US -> USD
 FR -> EUR
 DE -> EUR
-US -> USD
-JP -> JPY
-FR -> EUR
 DE -> EUR
+FR -> EUR
+US -> USD
+FR -> EUR
+US -> USD
 ```
 
 > [!NOTE]
@@ -95,7 +95,7 @@ undeclared subject is error `TDC134`.
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -145,7 +145,7 @@ branches — just shorter. The format rules:
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -191,7 +191,7 @@ Here a customer tier drives a discount _range_, something a flat table can't exp
 </switch>
 ```
 
-`./run discount.tdc`
+`tdcv2 discount.tdc`
 
 ```
 silver -> 7
@@ -231,7 +231,7 @@ The constructs that read the whole run — [`running`](../generators/running.md)
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 CA -> USD
@@ -266,7 +266,7 @@ are only there to make the hole visible):
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> [EUR]
@@ -289,7 +289,7 @@ to cover everything the table missed:
 </switch>
 ```
 
-`./run currency.tdc`
+`tdcv2 currency.tdc`
 
 ```
 FR -> EUR
@@ -312,7 +312,7 @@ fallback is just a literal, put it in `<data>`: `<default><data>Other</data></de
 
 ## A share inside a branch
 
-A `<case>` can hold a [`<mix>`](./mix.md), and its percentages are a quota over **that
+A `<case>` can hold a [`<mix>`](./mix.md), and its percentages are counted among **that
 branch's rows** — not over the run. Twenty percent of the male records is twenty percent
 of the male records, whatever share of the run turns out to be male.
 
@@ -337,50 +337,54 @@ of the male records, whatever share of the run turns out to be male.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
+female -> influenza
 male -> influenza
 female -> influenza
 male -> influenza
+female -> influenza
+female -> influenza
 male -> influenza
-male -> influenza
-female -> influenza
-male -> prostatitis
 female -> influenza
 female -> influenza
 female -> influenza
 ```
 
-Five records are male, and one of them carries the male-specific diagnosis. Raise the
-count and the ratio holds — 20% of the male records, whatever the run size:
+Three records are male, and none of them carries the male-specific diagnosis. The share is
+exact in every 100 male records, and three records are only the start of that hundred.
+Raise the count until the branch matches whole hundreds, and the ratio is exact — 20% of
+the male records, whatever the run size:
 
-`./run clinic.tdc (count=100, tallied)`
+`tdcv2 clinic.tdc (count=200, tallied)`
 
 ```
-female -> influenza    50
-male -> influenza      40
-male -> prostatitis    10
+female -> influenza   100
+male -> influenza      80
+male -> prostatitis    20
 ```
 
-Not "about ten" — the count is the same on every seed.
+Not "about twenty" — the count is the same on every seed, because 200 rows hold exactly
+100 male records.
 
 > [!CAUTION]
-> **The denominator is small, so a small share can round away to nothing**
+> **The denominator is small, so a small share can vanish**
 >
-> The example above uses `20` for a reason. Only five records are male, so `20%`
-> asks for exactly one record. Write `10%` instead and the branch asks for **half**
-> a record, which cannot be emitted — `prostatitis` then appears once or not at all,
-> decided by the seed, and the run looks like the config never worked.
+> At `count="10"` the branch matches only a handful of records, and those records are the
+> start of a shuffled hundred. They can carry none of its twenty `prostatitis` values, or
+> several. Across 1,000 seeds of the config above, `prostatitis` was missing from 34% of
+> the runs. Write `10%` instead and it is missing from 58%, and the run looks like the
+> config never worked.
 >
-> Multiply the share by the number of rows the branch will match. Below 1, the
-> column is a coin flip — and `check` does that multiplication for you, warning
-> with [`TDC251`](../reference/errors.md) before the run. The worked example is
+> Multiply the share by the number of rows the branch will match. Below 1, the column is
+> a lottery — and `check` does that multiplication for you, warning with
+> [`TDC251`](../reference/errors.md) before the run. The worked example is
 > [A share smaller than one record](./mix.md#a-share-smaller-than-one-record).
 
 **Why it matters:** the denominator is the branch. A share measured against the whole run
-would hand out 20 prostatitis values over 100 records, then drop the ones that landed on a
-female record. You would get somewhere near ten, and never reliably ten.
+would hand out 40 prostatitis values over 200 records, then drop the ones that landed on a
+female record. You would get somewhere near twenty, and never reliably twenty.
 
 ### Multi-key branches and `<default>`
 
@@ -403,17 +407,16 @@ The rule is the same for a share inside a branch that matches several keys, and 
 </switch>
 ```
 
-`./run shipping.tdc (count=120, tallied)`
+`tdcv2 shipping.tdc (count=400, tallied)`
 
 ```
-express          27
-standard         63
-international    30
+express          90
+standard        210
+international   100
 ```
 
-Ninety records match `US|CA|MX`, and `27 + 63 = 90` — 30% of the branch, to the record.
-A share inside a branch costs you the streaming engine in two cases; see
-[Deterministic across engines](#deterministic-across-engines).
+Three hundred records match `US|CA|MX`, and `90 + 210 = 300` — 30% of the branch, to the
+record.
 
 ## A `<switch>` inside a `<case>`
 
@@ -441,17 +444,17 @@ the sex, and for one sex only, on the region.
 </tdc>
 ```
 
-`./run ids.tdc`
+`tdcv2 ids.tdc`
 
 ```
-male/south -> M-156
-male/north -> M-118
+male/north -> M-156
+female/south -> FS-340
 male/north -> M-177
 male/north -> M-129
 female/south -> FS-371
-female/north -> FN-212
-female/south -> FS-358
-female/south -> FS-353
+male/south -> M-148
+male/south -> M-176
+female/north -> FN-257
 ```
 
 A male record never reaches the inner switch. A female one reads `Region` and takes the
@@ -467,19 +470,11 @@ works, and `<default>` covers the rows of THAT BRANCH which matched no inner key
 The same `<case>` sits inside [`<mix>`](./mix.md), so a nested `<switch>` works there too:
 the mix decides whether a record is an invoice, the switch decides which tax it names.
 
-> [!NOTE]
-> **A share inside a nested branch does not stream**
->
-> A branch of a nested switch covers an intersection of two partitions — the enclosing
-> branch's rows and the inner subject's — which the streaming engines cannot number one row at
-> a time. A [share](#a-share-inside-a-branch) written there is exact, and TDC routes the config
-> to the in-memory engine to keep it so.
-
 ## Selection rules
 
-- The **first** matching branch wins. `<map>` rows are checked first (in written
-  order), then `<case>` branches. If a key appears in both, the higher one — the map
-  row — takes it.
+- The **first** matching branch wins, in the order the config writes them. `<map>` rows
+  and `<case>` branches follow the same order, so if a key appears in both, the one
+  written higher takes it.
 - Keys are compared as **strings** against the subject value.
 - A multi-key `A|B|C` matches when the subject equals any of `A`, `B`, or `C`.
 
@@ -492,7 +487,7 @@ A tiny precedence demo — the same key `CA` in both a map row and a case:
 </switch>
 ```
 
-`./run precedence.tdc`
+`tdcv2 precedence.tdc`
 
 ```
 CA -> from-map
@@ -500,7 +495,8 @@ CA -> from-map
 CA -> from-map
 ```
 
-The map row wins because map rows are checked before cases.
+The map row wins because it is written first. Move the `<case>` above the `<map>`, and
+every row prints `from-case`.
 
 ## Putting it together
 
@@ -523,7 +519,7 @@ fallback:
 </switch>
 ```
 
-`./run currency.tdc (subject in US,FR,CA,MX,TR,BR,GB)`
+`tdcv2 currency.tdc (subject in US,FR,CA,MX,TR,BR,GB)`
 
 ```
 GB -> XXX
@@ -552,27 +548,9 @@ A branch that **generates** its value draws like any other generator. The result
 fixed by the `seed`, and all three engines (memory / stream / disk) produce the same rows,
 but the value is no longer decided by the subject alone.
 
-Two shapes give up the streaming engine, and both are about a **share** inside a branch:
-
-- the branch is keyed on more than one value (`is="US|CA|MX"`), or it is `<default>`;
-- or the `<switch>` **subject** is not a plain `value=` list — a pack, a file, a
-  `order="sequential"` or a `repeat=` column. Then even a branch keyed on a single value
-  loses it, because the engine cannot enumerate the subject's values ahead of the rows.
-
-Either way those rows are a subset the streaming engine cannot number one row at a time,
-which is what an exact share needs. TDC routes such a config to the in-memory engine on
-its own: you get the exact share, and the memory cost of holding the run. A branch keyed
-on a **single** value over a plain `value=` list streams normally.
-
-Forcing the streaming engine on one of those configs says so rather than approximating:
-
-`./run shipping.tdc (engine="2" forced)`
-
-```
-tdcv2: stream mode: a percentage inside <case is="US|CA|MX"> of <switch on="Country">
-("Shipping") is not supported yet — use mode="disk" instead (the router then picks an
-engine that can), or remove it.
-```
+A share inside a branch is exact and streams in any branch: one key, several keys
+(`is="US|CA|MX"`), `<default>`, or a nested `<switch>`. The column that picks the branch can be
+a list, a number, a pack, or a file.
 
 See [Large outputs](../guides/large-outputs.md) for the streaming path, and
 [Determinism](../core-concepts/determinism.md) for the guarantee.

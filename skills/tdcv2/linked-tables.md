@@ -7,10 +7,11 @@ members, loans — in one JSON object with an array per table, or as SQL inserts
 
 | the data | use |
 | :--- | :--- |
-| a parent with a few children printed right under it — a customer and their orders | `repeat=` + `each=` (SKILL.md, "Parent and child tables") |
+| a parent with a few one-value children printed right under it — a customer and their order amounts | `repeat=` + `each=` (SKILL.md, "Parent and child tables") |
+| children with several fields each — invoice lines: sku, qty, price, total | **`<pool per="row">`** + `each=` — "A record that owns its lines", below |
 | tables of their own sizes; many-to-many; one section or array per table; a field of one table shown in another | **pools as tables** — this page |
 
-`each` over a list cannot do the second: the children are a list inside the parent's row,
+`each` over a list cannot do the last: the children are a list inside the parent's row,
 printed beside it. A [`<pool>`](reference/pools/overview.md) is a table built before the
 first row; rows draw whole records from it, so every field of one record stays together
 wherever it is printed — and `<line each="Pool">` prints the pool itself, record by record
@@ -99,6 +100,45 @@ each level counts its own `_last` ([`<group>`](reference/constructs/relational-t
 
 **SQL instead of JSON:** `<line each="Pool"><data>INSERT INTO … VALUES (…);</data></line>` per
 table in `<before>`, the rows' own `INSERT` in `<block>` — no commas to manage.
+
+## A record that owns its lines
+
+`<pool name="Lines" per="row" count="1..5">` is built again for every row, with that row's
+own number of members ([per-row pools](reference/pools/per-row.md)). A member has any number
+of fields, draws whole records from a pool above it, and the row reads the list:
+`sum(Lines.total)`, `Lines._length`.
+
+```xml
+<tdc>
+  <env count="40" seed="invoices" local="en">
+    <before><line><data>{"invoices": [</data></line></before>
+    <after><line><data>]}</data></line></after>
+    <pool name="Products" count="12">
+      <sequence name="sku" uniq="true"><gen type="regex" value="[A-Z]{3}-[0-9]{4}"/></sequence>
+      <sequence name="price"><gen type="number" value="5..90" decimals="2"/></sequence>
+    </pool>
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <pool name="Lines" per="row" count="1..5">
+      <sequence name="product" uniq="true"><gen type="pool" value="Products"/></sequence>
+      <sequence name="qty"><gen type="number" value="1..9"/></sequence>
+      <sequence name="total"><gen type="formula" expr="qty * product.price" decimals="2"/></sequence>
+    </pool>
+    <sequence name="Total"><gen type="formula" expr="sum(Lines.total)" decimals="2"/></sequence>
+  </env>
+  <block>
+    <line><data>  {"id": ${{Id}}, "total": ${{Total}}, "lines": [</data></line>
+    <line each="Lines"><data>    {"sku": "${{Lines.product.sku}}", "qty": ${{Lines.qty}}, "price": ${{Lines.product.price}}, "total": ${{Lines.total}}}</data><data if="!Lines._last">,</data></line>
+    <line><data>  ]}</data><data if="!_last">,</data></line>
+  </block>
+</tdc>
+```
+
+A product keeps its price on every invoice, `uniq` on `product` keeps one invoice from
+listing it twice, and the totals add up. `percent=` inside a per-row pool divides that row's
+few members, not all lines of the run — put such a share on the catalogue. As two SQL
+tables: the parent's `INSERT` in a `<line>`, the child's in `<line each="Lines">` with
+`${{_item_id}}` as its key. A list shared by a group of rows — the doctors on duty that day —
+is `per="Day"` ([per-group pools](reference/pools/per-group.md)).
 
 **Prove it from the file:** `node <skill>/scripts/peek.mjs <file>` reads an object of arrays
 table by table and checks every `<x>_id` against `<x>s.id`; it exits 1 if a link points

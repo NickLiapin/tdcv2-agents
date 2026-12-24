@@ -1,11 +1,173 @@
 # Traps — what `check` does and does not tell you
 
-Every example below was run through `tdcv2` 0.4.0; the `check` lines and outputs are
+Every example below was run through `tdcv2` 0.7.0; the `check` lines and outputs are
 what the engine printed. Generated from the engine's answers — do not edit by hand.
 
 ## Silent — `check` is clean, the data is not what was meant
 
 Nothing tells you about these. Read them before writing a config.
+
+### `percent` on a run shorter than 100 rows is a sample, not the split
+
+Shares are exact in every full 100 rows. For exact counts in a shorter run, draw a shuffled `1..count` and branch on it.
+
+**Wrong**
+
+```xml
+<tdc>
+    <env count="20" seed="t2" local="en">
+        <sequence name="S">
+            <gen type="text" value="open,closed" percent="70,30"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{S}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+open
+open
+open
+```
+
+**Right**
+
+```xml
+<tdc>
+    <env count="20" seed="t2" local="en">
+        <sequence name="Slot" uniq="true">
+            <gen type="number" value="1..20"/>
+        </sequence>
+        <sequence name="S">
+            <gen if="Slot <= 14" type="text" value="open"/>
+            <gen type="text" value="closed"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{S}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+open
+open
+open
+```
+
+### A list of N values on a short run may leave some out
+
+`order="sequential"` deals the list in turn, so N rows are enough to see every value.
+
+**Wrong**
+
+```xml
+<tdc>
+    <env count="8" seed="t" local="en">
+        <sequence name="C">
+            <gen type="text" value="a,b,c,d,e,f,g,h"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{C}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+h
+d
+a
+```
+
+**Right**
+
+```xml
+<tdc>
+    <env count="8" seed="t" local="en">
+        <sequence name="C">
+            <gen type="text" value="a,b,c,d,e,f,g,h" order="sequential"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{C}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+a
+b
+c
+```
+
+### Two `repeat=` columns do not pair up into records
+
+Inside `each="Sku"` another list prints whole, and its length is its own. Children with several fields are a `<pool per="row">`.
+
+**Wrong**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <sequence name="Sku">
+            <gen type="text" value="a,b,c" repeat="2..3"/>
+        </sequence>
+        <sequence name="Qty">
+            <gen type="number" value="1..9" repeat="2..3"/>
+        </sequence>
+    </env>
+    <block>
+        <line each="Sku"><data>${{_count}} ${{Sku}} ${{Qty}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+1 a 3,7
+1 b 3,7
+1 b 3,7
+```
+
+**Right**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <pool name="Lines" per="row" count="2..3">
+            <sequence name="sku">
+                <gen type="text" value="a,b,c"/>
+            </sequence>
+            <sequence name="qty">
+                <gen type="number" value="1..9"/>
+            </sequence>
+        </pool>
+    </env>
+    <block>
+        <line each="Lines"><data>${{_count}} ${{Lines.sku}} ${{Lines.qty}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+1 b 2
+1 a 5
+2 b 7
+```
 
 ### A `date` without `format` is `MM/DD/YYYY`
 
@@ -153,8 +315,8 @@ A share, a probability, a price needs `decimals=`.
 
 ```
 green
-red
 green
+red
 ```
 
 ### The engine does not know JSON — a comma after every object breaks the array
@@ -222,6 +384,130 @@ Put the separator on all but the last record: `<data if="!_last">,</data>`, with
 ## `check` warns — and the run still goes ahead
 
 A warning does not stop the run, and the file comes out wrong. Treat every warning as a fix to make.
+
+### `${{…}}` in the `<data>` of a `<sequence>` is printed as typed
+
+Columns are filled in in `<block>` (and in the `<data>` of a `<case>`), not inside another column.
+
+**Wrong**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <sequence name="F">
+            <gen type="text" value="ann,bob"/>
+        </sequence>
+        <sequence name="Mail">
+            <data>${{F}}</data>
+            <gen type="increment" value="1"/>
+            <data>@x.com</data>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{Mail}}</data></line>
+    </block>
+</tdc>
+```
+
+`check` warns, and the run goes ahead:
+
+```
+TDC326 ${{…}} in a <data> inside a <sequence> is not filled in — it is printed as written — Inside a <sequence>, <data> is fixed text that becomes part of the value, and all of it is text: the braces too. ${{Name}} is filled in in the <data> of a <line> or of a <case>, not here. To build a value from another column, use a <compute> sequence, or write the parts side by side in the <line>: <data>${{FirstName}}.${{N}}@mail.com</data>.
+```
+
+Output:
+
+```
+${{F}}1@x.com
+${{F}}2@x.com
+${{F}}3@x.com
+```
+
+**Right**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <sequence name="F">
+            <gen type="text" value="ann,bob"/>
+        </sequence>
+        <sequence name="N">
+            <gen type="increment" value="1"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{F}}${{N}}@x.com</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+bob1@x.com
+bob2@x.com
+ann3@x.com
+```
+
+### `parent=` names the value drawn, before `case=` or `mask=`
+
+**Wrong**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <sequence name="K">
+            <gen type="text" value="alpha" case="upper"/>
+        </sequence>
+        <sequence name="V" parent="K.ALPHA">
+            <gen type="text" value="x"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{K}},${{V}}</data></line>
+    </block>
+</tdc>
+```
+
+`check` warns, and the run goes ahead:
+
+```
+TDC216 "K" never produces "ALPHA", so this sequence is drawn on no row — "K" draws: alpha. parent= compares the value drawn, before case= or mask= changes how it prints. :: help: did you mean "alpha"?
+```
+
+Output:
+
+```
+ALPHA,
+ALPHA,
+ALPHA,
+```
+
+**Right**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <sequence name="K">
+            <gen type="text" value="alpha" case="upper"/>
+        </sequence>
+        <sequence name="V" parent="K.alpha">
+            <gen type="text" value="x"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{K}},${{V}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+ALPHA,x
+ALPHA,x
+ALPHA,x
+```
 
 ### No `seed` — a different file on every run
 
@@ -437,6 +723,48 @@ user3@example.test
 
 Agents hit these most often. `check` catches each; the fix is here so it is right the first time.
 
+### Date tokens are `YYYY-MM-DD`, not `yyyy-MM-dd`
+
+**Wrong**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <sequence name="D">
+            <gen type="date" from="2025-01-01" to="2025-12-31" format="yyyy-MM-dd"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{D}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: TDC152 date format: "yyyy" is not a token — write it as [yyyy] if it is meant to be literal text — Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]. :: help: did you mean "YYYY"?
+
+**Right**
+
+```xml
+<tdc>
+    <env count="3" seed="t" local="en">
+        <sequence name="D">
+            <gen type="date" from="2025-01-01" to="2025-12-31" format="YYYY-MM-DD"/>
+        </sequence>
+    </env>
+    <block>
+        <line><data>${{D}}</data></line>
+    </block>
+</tdc>
+```
+
+`check`: clean. Output:
+
+```
+2025-03-06
+2025-07-15
+2025-06-18
+```
+
 ### `<before>` / `<after>` belong inside `<env>`
 
 **Wrong**
@@ -607,8 +935,8 @@ id
 
 ```
 pending
-shipped *
 pending
+shipped *
 ```
 
 ### Operators are written as they are — `<`, `>=`, `&&` — never `&lt;`, `&gt;`, `&amp;&amp;`
@@ -695,8 +1023,8 @@ It looks like XML and is not: attribute values are expressions, read as typed. T
 
 ```
 b B
-a
 b B
+a
 ```
 
 ### `each=` needs a list — `repeat=` on the child column's `<gen>`
@@ -823,19 +1151,24 @@ Ann Lee
 2
 ```
 
-### A list without `percent` is split in exactly equal shares
+### Shares are exact in every full 100 rows — a list of three without `percent`, in every 300
+
+A shorter run is the start of the long one, so it holds a sample of the window (see "`percent` on a run shorter than 100 rows").
 
 **Example**
 
 ```xml
 <tdc>
-    <env count="12" seed="t" local="en">
+    <env count="300" seed="t" local="en">
         <sequence name="C">
             <gen type="text" value="a,b,c"/>
         </sequence>
+        <sequence name="S">
+            <gen type="text" value="x,y" percent="70,30"/>
+        </sequence>
     </env>
     <block>
-        <line><data>${{C}}</data></line>
+        <line><data>${{C}} ${{S}}</data></line>
     </block>
 </tdc>
 ```
@@ -843,7 +1176,7 @@ Ann Lee
 `check`: clean. Output:
 
 ```
-c
-c
-a
+b y
+b y
+b x
 ```

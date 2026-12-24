@@ -1,9 +1,9 @@
 # Determinism & proportions
 
 Two properties make TDC's data trustworthy: the same **seed** reproduces the same data
-byte for byte, and every share comes out at its **exact proportion**. The promise is
-precise about what has to match — the same config, the same seed, the same core version
-and the same output mode. Any of those four changing is license for the bytes to change;
+byte for byte, and every share you declare comes out **exact** — 60% is 60 rows in every
+100. The promise is precise about what has to match — the same config, the same seed, the
+same core version and the same output mode. Any of those four changing is license for the bytes to change;
 the language you run it from is not, which is why five implementations agree. A config
 that asks for today's date adds a fifth condition —
 [the clock](#the-clock-is-the-fifth-input). This page
@@ -37,15 +37,16 @@ the same seed and the same config always produce exactly the same output.
 > default, the exact on-disk one for uniqueness, the small in-RAM one under `mode="memory"`
 > and for the shapes that need a whole column at once. The object API is not one of those
 > shapes: `toArray`, `iterate` and `getAt` run on whichever engine the router picked, the
-> same as text output. **They all produce the same values from the same seed.** A row's value is derived from `(seed, column name, row number)`, so it does
-> not depend on which engine computed it, on what the columns beside it drew, or on how
+> same as text output. A row's value is derived from `(seed, column name, row number)`, so it
+> does not depend on which engine computed it, on what the columns beside it drew, or on how
 > many threads wrote the file.
 >
-> That is worth stating plainly because it used to be false: the engines drew in different
-> orders, and one object could answer differently depending on whether you called
-> `toString()` or `iterate()`. They agree now, and every shared fixture is checked on all
-> three. See [Large outputs](../guides/large-outputs.md) for how the engine gets chosen —
-> useful for speed and memory, and not something your data depends on.
+> **The exception is a combination kept unique**: a [`<uniq>`](../constructs/unique-values.md)
+> group, or `uniq="true"` on a compound sequence. The in-memory engine and the exact one
+> arrange such rows differently. TDC always picks the same engine for the same config, so you
+> see the difference only when you name an engine yourself, with `engine=`, `--engine` or
+> `mode="memory"`. See [Large outputs](../guides/large-outputs.md) for how the engine gets
+> chosen.
 
 `seed` is set on [`<env>`](configuration.md). Its value is any string — a hash, a word,
 a number written as text — and internally the cyrb128 algorithm normalizes it to a
@@ -63,14 +64,14 @@ Both the name (from [`template`](../generators/template.md)) and the code (from
 [`number`](../generators/number.md)) look random. Run the config **twice in a row** and
 the output is identical, byte for byte:
 
-`./run demo.tdc  —  two consecutive runs`
+`tdcv2 demo.tdc  —  two consecutive runs`
 
 ```
-run 1              run 2
-Braylen #2004      Braylen #2004
-Amiri #2900        Amiri #2900
-Andre #2771        Andre #2771
-Izaiah #5951       Izaiah #5951
+run 1                  run 2
+Michael #2004          Michael #2004
+Marcus #2900           Marcus #2900
+Phillip #2771          Phillip #2771
+Christopher #5951      Christopher #5951
 ```
 
 Nothing drifts. Same seed, same config, same result — that's determinism.
@@ -80,13 +81,13 @@ Nothing drifts. Same seed, same config, same result — that's determinism.
 Swap the seed for another word and you get a _different_ set that's just as
 reproducible. Same config, only now `seed="alpha"`:
 
-`./run demo.tdc  (seed=alpha)`
+`tdcv2 demo.tdc  (seed=alpha)`
 
 ```
-Ryland #1695
-Leonidas #8152
-Jakobe #8337
-Jase #3363
+Louis #1695
+Stanley #8152
+Parker #8337
+Roy #3363
 ```
 
 That's how you keep several independent but reproducible datasets side by side:
@@ -113,13 +114,13 @@ read the clock while the run is happening. The seed pins which rows you get; it 
 pin what "today" is. A config that uses any of them reproduces within the day and drifts
 after it:
 
-`./run people.tdc  —  the same seed, a year apart`
+`tdcv2 people.tdc  —  the same seed, a year apart`
 
 ```
 --now 2026-04-23      --now 2027-04-23
-Robert 1988-08-21     Robert 1989-08-21
-John 2005-06-13       John 2006-06-13
-James 1977-06-16      James 1978-06-16
+Michael 1959-02-24    Michael 1960-02-24
+Marcus 2008-09-22     Marcus 2009-09-22
+Phillip 1960-04-09    Phillip 1961-04-09
 ```
 
 The names are identical — a name comes from the seed alone. The birthdays moved, because
@@ -128,7 +129,7 @@ the age window is measured back from today.
 Write the clock down and the drift stops:
 
 ```bash
-./run people.tdc --seed demo --now 2026-04-23
+tdcv2 people.tdc --seed demo --now 2026-04-23
 ```
 
 Two runs with the same `--now` are identical byte for byte; two runs with a different
@@ -141,8 +142,8 @@ the rest of the flag are on [`--now`](../reference/cli.md#--now--pin-the-clock).
 
 `count` is how many times the block is rendered. It's set on
 [`<env>`](configuration.md), defaults to **10**, and is overridden by the CLI flag
-`--count` or the API `{ count }` option. The value is a positive integer written as a
-string.
+`--count` or the API `{ count }` option. The value is a whole number, 0 or more, written as
+a string. `count="0"` prints no records, only the `<before>` and `<after>` text.
 
 ```xml
 <env count="1000" seed="demo" local="en">
@@ -152,88 +153,85 @@ string.
 
 ```bash
 # Override from the CLI:
-./run config.tdc --count 50
+tdcv2 config.tdc --count 50
 ```
 
-The important property: **a short run is an honest prefix of a long run.** Most
-generators — [`number`](../generators/number.md), an unweighted
-[`template`](../generators/template.md), [`counter`](../generators/counters.md),
-[`regex`](../generators/regex.md) — compute each row's value from its **row number**
-and the seed, never from the total. So the first three rows of `count="3"` are exactly
-the first three rows of `count="6"`:
+The important property: **a short run is the beginning of a long one.** Every generator
+computes a row's value from its **row number** and the seed, never from the total. So the
+first three rows of `count="3"` are exactly the first three rows of `count="6"`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3        count=6
-Braylen        Braylen
-Amiri          Amiri
-Andre          Andre
-               Izaiah
-               Zachariah
-               Saul
+Michael        Michael
+Marcus         Marcus
+Phillip        Phillip
+               Christopher
+               Harrison
+               Nicholas
 ```
 
 `count` doesn't _shift_ the data; it just continues the same series. So you can debug
 on `count="3"` knowing those first records will be identical at `count="1000"`.
 
-### The exception: whole-run layouts
+### A long run starts with the short one
 
-Generators that lay their values out across the **entire** run get **recomputed** when
-`count` changes, so their columns are _not_ a prefix. Five features work this way:
-exact proportions (`percent` on [`text`](../generators/text.md) and on `<mix>`, via the
-Hamilton method), **a plain `text` list with no `percent` at all** — an even quota is
-still a quota, so `value="A,B,C"` over 4 rows and over 8 rows share no prefix —
-uniqueness ([`uniq`](../constructs/unique-values.md)), a
-**weighted** [`template`](../generators/template.md) pack, and the **list lengths** of
-[`repeat="min..max"`](../constructs/multiple-values.md) — a range there is a quota over
-the run, not a die rolled per row, so 200 rows of `repeat="1..4"` come out
-50 / 50 / 50 / 50, and 201 rows give one of the four an extra row — which one is decided by
-the seed, so `seed="s"` measures 50 / 50 / 51 / 50 and `seed="beta"` measures
-51 / 50 / 50 / 50. The name and place packs carry
-a frequency per value, and TDC turns those into exact quotas over the whole count with the
-same machinery `percent` uses. So `person.male.firstName` reshuffles when
-`count` changes, while an unweighted list like `location.country` stays a prefix.
-Counting against the full `count` is precisely what makes the proportions come out even
-and uniqueness hold at any size.
+With the same seed, a run of 1,000 rows is exactly the first 1,000 rows of a run of a
+million. If you debug a config on 10 rows, the big run opens with the same 10 rows.
 
-You can watch the recomputation happen. With `percent="34,33,33"` on three values, a run
-of `count="4"` and a run of `count="8"` share **no** prefix at all:
+**How the shares stay exact.** TDC deals values in windows of rows.
 
-`./run grade.tdc  —  percent layout is recomputed`
+- For whole-number percents the window is 100 rows. Every 100 rows hold the shares
+  exactly: with `percent="60,40"` that is exactly 60 and 40, in a shuffled order inside
+  the window.
+- A list of three values without `percent` has a window of 300 rows, and each value
+  appears 100 times in it.
+- When `count` is a multiple of the window, the shares are exact. When it is not, they
+  are approximate in the last, partial window. The `Gender` column
+  [below](#percent--exact-proportions) asks for 60 and 40; with `seed="demo"`, 250 rows
+  come out 147 and 103 instead of 150 and 100, and the first six rows are three and
+  three — simply a random sample.
+
+You can see the prefix in the rows. With `percent="34,33,33"` and `seed="demo"`, a
+four-row run is the start of an eight-row run:
+
+`tdcv2 grade.tdc  —  count=4 and count=8`
 
 ```
-count=4:   C A A B
-count=8:   A C A B A B B C
+count=4:   B C A A
+count=8:   B C A A C C C B
 ```
 
-The first four rows differ, because the layout was rebalanced for the new total.
-Positional generators (number, an unweighted template, counter, regex) would still be a
-prefix here; the proportion, uniqueness, weighted-pack and `repeat`-length machinery
-reshuffles. So does a plain `text` list — the same `value="A,B,C"` gives `C A B C` at
-four rows and `B B A B C C C A` at eight, and neither is a prefix of the other.
+**Names and cities with frequencies from packs.** Their window is huge, so in practice
+this is a random choice by weight: common names come up more often.
 
-The practical rule: **a small run tells you the shape, not the rows.** Debug on
-`count="3"` to check the format, the proportions and that the fields agree — but if any
-of the five features above is in the config, don't expect row 3 of the small run to be
-row 3 of the big one.
+**Two kinds of exception depend on `count` by definition:**
+
+- [`uniq`](../constructs/unique-values.md) over a combination of fields: a `<uniq>` group,
+  or `uniq="true"` on a compound sequence. To keep combinations from repeating, TDC arranges
+  them across the whole run. `uniq="true"` on a single column does not depend on `count`,
+  except on an [`advanced_regex`](../generators/advanced-regex.md).
+- `_total`, `_last`, [statistics](../generators/stat.md), a
+  [`pattern`](../generators/pattern.md) stretched over the run, and the row total sent
+  to an [`http`](../generators/http.md) service.
 
 ### Built-ins that depend on the total
 
-Built-in sequences that need the size of the whole run also change with `count` —
-`_total` (the total number of rows) and `_count` (the current row number). Here's the
-same config rendered as `${{_count}}/${{_total}}: ${{Name}}`:
+`_total`, the number of rows in the whole run, changes with `count`; `_count`, the
+current row number, does not. Here's the same config rendered as
+`${{_count}}/${{_total}}: ${{Name}}`:
 
-`./run demo.tdc --count 3   vs   --count 6`
+`tdcv2 demo.tdc --count 3   vs   --count 6`
 
 ```
 count=3            count=6
-1/3: Braylen       1/6: Braylen
-2/3: Amiri         2/6: Amiri
-3/3: Andre         3/6: Andre
-                   4/6: Izaiah
-                   5/6: Zachariah
-                   6/6: Saul
+1/3: Michael       1/6: Michael
+2/3: Marcus        2/6: Marcus
+3/3: Phillip       3/6: Phillip
+                   4/6: Christopher
+                   5/6: Harrison
+                   6/6: Nicholas
 ```
 
 `_total` correctly reports `3` in one run and `6` in the other — by definition it
@@ -242,9 +240,8 @@ describes the whole run.
 ## `percent` — exact proportions
 
 Add `percent` to a [`text`](../generators/text.md) generator (or to a `<mix>`) and the
-shares land **exactly**, laid out by the Hamilton (largest-remainder) method: the number
-of times each value occurs is guaranteed to match the percentages you gave. The only
-randomness left is in the _order_ of the rows.
+shares land **exactly**: every window of 100 rows holds each value exactly as many times
+as its percent says. The only randomness left is in the _order_ of the rows.
 
 ```xml
 <sequence name="Gender">
@@ -252,9 +249,9 @@ randomness left is in the _order_ of the rows.
 </sequence>
 ```
 
-The first rows come out interleaved (the order depends on the seed):
+With `seed="demo"`, the first rows come out interleaved (the order depends on the seed):
 
-`./run gender.tdc  —  first rows`
+`tdcv2 gender.tdc  —  first rows`
 
 ```
 Female
@@ -267,15 +264,16 @@ Male
 
 But count up **all** 100 rows and the split is exact to the record:
 
-`./run gender.tdc  (count=100)`
+`tdcv2 gender.tdc  (count=100)`
 
 ```
 Male     60
 Female   40
 ```
 
-Exactly 60 and 40 — not "about 60%". That's the Hamilton method: it distributes
-precisely and leaves the randomness in the row order alone.
+Exactly 60 and 40 — not "about 60%". Every further 100 rows repeat the split, so 1,000
+rows are 600 and 400. The first six rows above, three and three, show what a run shorter
+than the window is: a sample of it.
 
 ### Partial lists — `percent` can be shorter than the values
 
@@ -298,30 +296,38 @@ shared out across the blanks.
 
 ### Shares that don't divide evenly
 
-Three equal grades over 100 rows comes to 33.33% each, but "a third of 100" isn't a
-whole number. Hamilton hands the leftover record to the share with the largest
-remainder, so the total is still exactly `count`:
+Three equal grades come to 33.33% each, and a third of 100 isn't a whole number. So the
+window grows until every share is whole: three equal shares repeat every 300 rows, 100
+each.
 
 ```xml
 <sequence name="Grade"><gen type="text" value="A,B,C" percent=",,"/></sequence>
 ```
 
-`./run grade.tdc  (count=100)`
+`tdcv2 grade.tdc  (count=300)`
 
 ```
-A   34
-B   33
-C   33
+A   100
+B   100
+C   100
 ```
 
-`34 + 33 + 33 = 100` — no record is lost or double-counted. Explicit shares are taken
-just as literally:
+At 100 rows that window is only a third full, so the counts are approximate: 31, 38 and
+31 with `seed="demo"`. If you need an exact split in every 100 rows, write whole numbers:
+`percent="34,33,33"` gives 34, 33 and 33.
+
+The general rule: TDC reduces the shares to the smallest whole numbers with the same
+ratio. If those add up to 100 or less, the window is the least common multiple of their
+sum and 100; otherwise it is the sum itself. `percent="12.5,87.5"` is 1 to 7, so its
+window is 200 rows.
+
+Explicit whole-number shares are taken just as literally:
 
 ```xml
 <sequence name="Tier"><gen type="text" value="gold,silver,bronze" percent="50,30,20"/></sequence>
 ```
 
-`./run tier.tdc  (count=100)`
+`tdcv2 tier.tdc  (count=100)`
 
 ```
 gold      50
@@ -329,12 +335,12 @@ silver    30
 bronze    20
 ```
 
-### Small counts — the sum still holds
+### Small counts — a sample of the window
 
-At a small `count` the shares round off, but their total always equals `count`. With
-`percent="50,50"` and `count="3"` you get either 2 + 1 or 1 + 2 (which value gets the
-extra row depends on the seed) — never 1 + 1 or 2 + 2. The proportion is approximate;
-the count is never wrong.
+A run shorter than the window is a sample from it. With `percent="50,50"` on the `Gender`
+column and `count="3"`, most seeds give two of one value and one of the other, and some
+give all three the same, as `seed="3"` does. The share settles as the run grows, and it
+is exact again at every multiple of 100 rows.
 
 ### Inside a subset — `percent` with a parent
 
@@ -342,6 +348,13 @@ When the sequence has a [`parent`](sequences.md), the percentages are measured *
 the filtered subset**, not across the whole run. A 70/30 split of active users is 70/30
 _of that parent's rows_, computed independently for each group. That's the foundation of
 [hierarchical dependencies](../guides/hierarchical-dependencies.md).
+
+A share inside an `if=` branch, a `<switch>` case, or a `<case>` of a `<mix>` is counted the
+same way, over the rows that branch takes.
+
+The rows of a group are counted down the file, and the shares are exact in **every hundred of
+them**: the first 100 rows of the group, the next 100, and so on. With `percent="33,33,34"`,
+any such hundred holds exactly 33, 33, and 34, however many rows of the file it spans.
 
 ### On `<mix>`
 
@@ -354,5 +367,5 @@ cases are distributed evenly.
 - **[Text](../generators/text.md)** — `percent` in full, including
   [partial lists](../generators/text.md#partial-percent-lists).
 - **[Hierarchical dependencies](../guides/hierarchical-dependencies.md)** — proportions inside a subset.
-- **[Unique values](../constructs/unique-values.md)** — the other whole-run layout that recomputes when `count` changes.
+- **[Unique values](../constructs/unique-values.md)** — the layout that does change with `count`, and why.
 - **[Large outputs](../guides/large-outputs.md)** — how exact proportions hold up while streaming.

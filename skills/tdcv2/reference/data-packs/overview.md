@@ -23,8 +23,9 @@ data folder.
   a value from a list" or a generator written in TDC's own DSL (see
   [Writing your own](writing-your-own.md)). Nothing arbitrary runs, which is what keeps
   the cross-language guarantee intact and makes third-party packs safe to download.
-- **Plain UTF-8, one value per line.** The extension doesn't matter (`.txt`, `.csv`, or
-  none at all).
+- **Plain UTF-8, one value per line, in a `.txt` or `.tdc` file.** A file with any other
+  extension, or with none, is not read as a pack: no message says so, and its address does
+  not exist.
 
 ## How the address is formed
 
@@ -42,6 +43,8 @@ data/packs/es/person/lastName.txt         →   es.person.lastName
 Folder names become the dotted segments. Nothing to declare — the location **is** the
 address. Use this for anything that fits a tidy folder tree; it's the whole story for
 most packs.
+
+A folder of your own works the same way: `mypack/codes.txt` is addressed `mypack.codes`.
 
 One folder name is the exception: `countries/` never becomes a segment. A file at
 `countries/usa/docs/ssn.txt` is addressed `usa.docs.ssn` — country packs are addressed by
@@ -62,8 +65,8 @@ plasma-blue
 void-black
 ```
 
-TDC then uses `address:` instead of the path. The first segment must still be a locale
-code, a country name, `common` or `user`. Use this when the address and the on-disk layout can't be the same —
+TDC then uses `address:` instead of the path. Start it with a locale code, a
+country name, `common`, or the name of the folder of yours the file lies in. Use this when the address and the on-disk layout can't be the same —
 a single shared file, a vendored third-party list, a generated pack.
 
 ### Header fields
@@ -111,7 +114,7 @@ void-black
 <gen type="template" value="common.color.name"/>
 ```
 
-`./run colors.tdc (4 rows)`
+`tdcv2 colors.tdc (4 rows)`
 
 ```
 plasma-blue
@@ -127,13 +130,14 @@ or a pack somebody else laid out.
 
 `locale:` tags the pack's language so locale-aware resolution can find it. The same
 logical path resolves to different data per locale: `person.lastName` gives English
-surnames under the default `en`, and `es.person.lastName` gives Spanish ones.
+surnames under the default `en`, and `es.person.lastName` gives Spanish ones
+once the `es` pack is installed (`tdcv2 pack add es`).
 
 ```xml
 <gen type="template" value="person.lastName"/>
 ```
 
-`./run last-en.tdc (4 rows)`
+`tdcv2 last-en.tdc (4 rows)`
 
 ```
 Smith
@@ -146,7 +150,7 @@ Brown
 <gen type="template" value="es.person.lastName"/>
 ```
 
-`./run last-es.tdc (4 rows)`
+`tdcv2 last-es.tdc (4 rows)`
 
 ```
 Garcia
@@ -159,9 +163,9 @@ Set it when a pack's data is language-specific and its address doesn't already c
 locale segment. See the [`template`](../generators/template.md) generator for how one
 path maps across locales.
 
-`locale:` also **supplies the segment the path is missing**. A file dropped straight
-into your own folder — no locale tree above it — derives the address `gadget`, which
-starts with no locale and so belongs nowhere. Its own header settles that:
+`locale:` also **supplies the segment the path is missing**. A file dropped straight into the
+top of a data folder derives the address `gadget`, which starts with no locale, country or
+folder, and so belongs nowhere. Its own header settles that:
 
 ```text
 ---
@@ -181,9 +185,10 @@ file lands at its address by one of three routes: `address:` if the header names
 otherwise the **path**, and `locale:` fills in the locale when the path alone leaves the
 address homeless. All three work identically in every implementation.
 
-A file that ends up at none of them — a header, but no `address:`, no `locale:`, and a
-path starting with no locale, country or `common` — is not addressable and is left out.
-The CLI says so at load time with a `TDC171` warning rather than letting it vanish.
+A loose file at the top of a data folder, with a header but no `address:` and no `locale:`, is
+not addressable and is left out. The CLI says so at load time with a `TDC171` warning. A loose
+file with no header at all is skipped without a message, because it may be an ordinary data
+file that a config reads by name.
 
 #### A regional variant falls back to its base language
 
@@ -231,7 +236,7 @@ delimiter: ,
 <gen type="template" value="usa.city.name"/>
 ```
 
-`./run cities.tdc (4 rows)`
+`tdcv2 cities.tdc (4 rows)`
 
 ```
 Springfield
@@ -260,13 +265,13 @@ generator. Pull the parts you want into named
 </tdc>
 ```
 
-`./run people.tdc (4 rows)`
+`tdcv2 people.tdc (4 rows)`
 
 ```
-Michael Johnson
-Robert Brown
-James Smith
-John Williams
+Justin Reyes
+David Pratt
+Chase Wheeler
+Cayden Campbell
 ```
 
 The address `person.lastName` is just the file `en/person/lastName.txt` in the data
@@ -289,16 +294,16 @@ arrangements of the same kind of pack:
 </tdc>
 ```
 
-`./run es-people.tdc (4 rows)`
+`tdcv2 es-people.tdc (4 rows)`
 
 ```
-Eduardo Restrepo Rosario
-Ángel Suárez Vázquez
-Cruz Salas Vásquez
-Gilberto Ponce Barrios
+Gervasio Morán Castañeda
+Leonardo Restrepo Cano
+Alberto Morales Ceballos
+Honorio Gallardo Jara
 ```
 
-The last row draws the **same** surname twice (`Rodriguez Rodriguez`): `Last1` and
+None of these four rows draws the **same** surname twice, but any row could: `Last1` and
 `Last2` are two independent draws from one list, and nothing stops them from
 colliding. When two fields in a row have to differ, wrap them in
 [`<distinct>`](../constructs/unique-values.md) — the mechanics are covered in
@@ -308,8 +313,9 @@ colliding. When two fields in a row have to differ, wrap them in
 
 A pack isn't limited to a flat list. It can also be:
 
-- a **weighted** list — each value's real-world frequency, laid out exactly, with the
-  same Hamilton method as [`percent`](../generators/text.md);
+- a **weighted** list — each value comes up as often as its real-world frequency says,
+  dealt in windows of rows like [`percent`](../generators/text.md). With census-sized
+  weights the window is so long that in practice it is a random choice by weight;
 - a small **generator** written in the DSL — a [`regex`](../generators/regex.md)
   pattern, a name assembled from neighboring lists, or a
   [`<mix>`](../reference/tags.md) that splits by exact percentage.
@@ -321,8 +327,9 @@ is a parsed, sandboxed DSL, never arbitrary code — and both are covered end to
 
 ## Where packs live
 
-- The **built-in set** ships in the repo under `data/packs/` and is scanned
-  automatically on startup.
+- The **built-in set** — `common`, `en` and `usa` — is inside the installed program and is
+  scanned automatically on startup.
+- **Downloaded sets** go into your pack store: `tdcv2 pack add ru`.
 - **Your own folders** are added with the CLI flag `--data-path <folder>` (repeatable)
   or the library's `dataPaths`. See [Installing packs](installing-packs.md) for the
   `tdcv2 init` / `tdcv2 pack` flow.
@@ -333,17 +340,22 @@ Problems are caught at load time, **before** any generation runs:
 
 - **Two files claiming the same address** → `TDC170`, naming both files. Rename or move
   one.
-- **A pack file that lands nowhere** — a header, but nothing that gives it a locale,
-  country or `common` first segment → `TDC171`, a warning naming the file. Add
-  `address:` or `locale:`, or move it under a locale folder.
+- **A pack file that lands nowhere** — a loose file at the top of a data folder, with a
+  header but no `address:` and no `locale:` → `TDC171`, a warning naming the file. Add one of
+  the two, or move the file into a folder.
 - **A typo in a path** in the config (`value="person.male.firstNam"`) → `TDC071`,
   `unknown template path`.
 
-`./run typo.tdc`
+`tdcv2 typo.tdc`
 
 ```
-TDC071: unknown template path 'person.male.firstNam'
-  did you mean 'person.male.firstName'?
+error[TDC071]: unknown template path "person.male.firstNam"
+ --> typo.tdc:3:60
+  |
+3 |         <sequence name="First"><gen type="template" value="person.male.firstNam"/></sequence>
+  |                                                            ^^^^^^^^^^^^^^^^^^^^
+  |
+help: did you mean "person.male.firstName"?
 ```
 
 Hidden files (anything starting with `.`) and `README` / `LICENSE` / `CHANGELOG` are

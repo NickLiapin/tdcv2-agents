@@ -5,11 +5,11 @@ fixture file to keep in sync. Add the engine to the project as a dev dependency 
 (the install column below); `npx` alone does not make it importable. Keep the `.tdc` in the repository with `count` and `seed`
 inside `<env>`: every run of the suite then sees the same rows, in every language. For
 the config below, each of the five programs on this page prints the same line:
-`5 Robert 84`.
+`5 Derrick 35`.
 
 ```xml
 <tdc>
-  <env count="5" seed="users" local="en">
+  <env count="5" seed="app" local="en">
     <sequence name="Id"><gen type="increment" value="1"/></sequence>
     <sequence name="Gender"><gen type="text" value="M,F"/></sequence>
     <sequence name="Name" parent="Gender.M"><gen type="template" value="person.male.firstName"/></sequence>
@@ -21,20 +21,20 @@ the config below, each of the five programs on this page prints the same line:
 
 | language | install | load | rows | one value | column that does not apply¹ |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| TypeScript / JS | `npm i -D tdcv2@0.4.0` | `new TDC({ configFile })` | `toArray()` → array | `row.Name` | `undefined` |
-| Python ≥ 3.10 | `pip install tdcv2==0.4.0` | `TDC(config_file=…)` | `to_array()` → list | `row["Name"]` | `None` |
-| Java | `io.github.nickliapin:tdcv2:0.4.0` | `new TDC(path)` | `toArray()` → `List<TDC.Row>` | `row.get("Name")` | `null` |
-| C# | `dotnet add package Tdcv2 --version 0.4.0` | `new Tdc(path)` | `ToArray()` → `IReadOnlyList<Tdc.Row>` | `row["Name"]` | `null` |
-| Rust | `cargo add tdcv2@0.4.0` | `Tdc::from_file(path)?` | `to_array()` → `Vec<Row>` | `row.get("Name")` → `Option` | `None` |
+| TypeScript / JS | `npm i -D tdcv2@0.7.0` | `new TDC({ configFile })` | `toArray()` → array | `row.Name` | `undefined` |
+| Python ≥ 3.10 | `pip install tdcv2==0.7.0` | `TDC(config_file=…)` | `to_array()` → list | `row["Name"]` | `None` |
+| Java | `io.github.nickliapin:tdcv2:0.7.0` | `new TDC(path)` | `toArray()` → `List<TDC.Row>` | `row.get("Name")` | `null` |
+| C# | `dotnet add package Tdcv2 --version 0.7.0` | `new Tdc(path)` | `ToArray()` → `IReadOnlyList<Tdc.Row>` | `row["Name"]` | `null` |
+| Rust | `cargo add tdcv2@0.7.0` | `Tdc::from_file(path)?` | `to_array()` → `Vec<Row>` | `row.get("Name")` → `Option` | `None` |
 
 ¹ A column under `parent=` on a row it does not apply to — here `Name` on the `F` rows.
 
 **Every value is a string**, in all five: convert before comparing numbers
 (`Number(row.Age)`, `int(row["Age"])`, `Integer.parseInt(…)`, `int.Parse(…)`, `.parse::<u32>()`).
 
-**Pin `count` along with `seed`** if a test expects particular values: exact shares and
-weighted packs lay the whole run out at once, so the first rows of a 3-row run are not
-the first rows of a 50-row one (`reference/core-concepts/determinism.md`).
+**`seed` pins the values; `count` only says how many** — the first rows of a 50-row run are
+the 3-row run. Not so for a `<uniq>` group and for `_total`, `_last` and `stat`, which look
+at the whole run: pin `count` too (`reference/core-concepts/determinism.md`).
 
 **Paths.** `path` / `configFile` is relative to the process's working directory — for a
 test runner that is usually the project root, but not for `dotnet test` (it runs from

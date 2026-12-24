@@ -22,7 +22,7 @@ can differ by core version. What stays fixed is the shape and the format.
 | `weekdays`            | Which weekdays a walked axis keeps: `mon..fri`, `sun,wed`                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `cycle`               | `false` refuses instead of looping when a walked BOUNDED range runs out                                                                                                                                                                                                                                                                                                                                                                                        |
 | `format`              | Output format (see [Formatting the output](#formatting-the-output)); default `L`                                                                                                                                                                                                                                                                                                                                                                               |
-| `local`               | Twenty-five: `ar`, `cs`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hi`, `hu`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `ru`, `sv`, `th`, `tr`, `uk`, `vi`, `zh-cn`, `zh-tw`. Nineteen also answer to a three-letter alias — `ara`, `ces`, `deu`, `ell`, `eng`, `spa`, `fin`, `fra`, `hun`, `ind`, `ita`, `jpn`, `kor`, `nld`, `pol`, `por`, `tur`, `ukr`, `vie` — and `hi`, `ru`, `sv`, `th`, `zh-cn`, `zh-tw` have none (bare `zh` is accepted and reads the Traditional table). Inherited from [`<env>`](../reference/tags.md) if omitted |
+| `local`               | Built in: `ar`, `cs`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hi`, `hu`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `ru`, `sv`, `th`, `tr`, `uk`, `vi`, `zh-cn`, `zh-tw`. Any other locale works once its pack is installed, if the pack ships date words. Most built-in ones also answer to a three-letter alias — `ara`, `ces`, `deu`, `ell`, `eng`, `spa`, `fin`, `fra`, `hun`, `ind`, `ita`, `jpn`, `kor`, `nld`, `pol`, `por`, `tur`, `ukr`, `vie` — and `hi`, `ru`, `sv`, `th`, `zh-cn`, `zh-tw` have none (bare `zh` is accepted and reads the Traditional table). Inherited from [`<env>`](../reference/tags.md) if omitted |
 | `oldest` / `youngest` | Age window in years for `value="birth"` (defaults `80` and `10`)                                                                                                                                                                                                                                                                                                                                                                                               |
 | `precision`           | `day`, `second`, or `millisecond`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `of`                  | Measure from another date column instead of drawing — see [An interval](#an-interval-a-date-measured-from-another-date)                                                                                                                                                                                                                                                                                                                                        |
@@ -33,9 +33,9 @@ are three spellings of the same thing. Give none of them and the range runs from
 `1970-01-01` to the current moment; see
 [No bounds at all](#no-bounds-at-all--the-clock-closes-the-range).
 
-The last four attributes belong to a **walked** range and are read only alongside
-`order="sequential"`. On a drawn date `step` or `weekdays` would be silently ignored, so
-they are refused instead (`TDC248`).
+`order`, `step`, `weekdays`, and `cycle` belong to a **walked** range. Without
+`order="sequential"` the other three have nothing to act on, so they are refused: `step` and
+`weekdays` with `TDC248`, `cycle` with `TDC015`.
 
 ## A random date in a range
 
@@ -46,7 +46,7 @@ date drawn uniformly inside it.
 <gen type="date" value="2020-01-01..2025-12-31" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc (5 rows)`
+`tdcv2 demo.tdc (5 rows)`
 
 ```
 2024-08-15
@@ -63,7 +63,7 @@ over enough rows, both `2024-06-01` and `2024-06-07` show up:
 <gen type="date" value="2024-06-01..2024-06-07" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc (6 rows)`
+`tdcv2 demo.tdc (6 rows)`
 
 ```
 2024-06-06
@@ -93,7 +93,7 @@ the [`date.range`](../generators/template.md) template.
 <gen type="date" range="2020-01-01..2024-12-31" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc (5 rows)`
+`tdcv2 demo.tdc (5 rows)`
 
 ```
 2023-11-08
@@ -119,7 +119,7 @@ long string.
      format="YYYY-MM-DDTHH:mm:ss"/>
 ```
 
-`./run demo.tdc (5 rows)`
+`tdcv2 demo.tdc (5 rows)`
 
 ```
 2026-05-02T09:00:04
@@ -139,7 +139,7 @@ in the config mentions a date:
 <gen type="date" format="YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc  —  the same seed, a year apart`
+`tdcv2 demo.tdc  —  the same seed, a year apart`
 
 ```
 --now 2026-04-23    --now 2027-04-23
@@ -176,7 +176,7 @@ work out and write down:
 <gen type="date" from="2026-01-01" order="sequential" format="YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=5)`
+`tdcv2 axis.tdc (count=5)`
 
 ```
 2026-01-01
@@ -188,6 +188,10 @@ work out and write down:
 
 Raise `count` to a million and the axis simply runs a million days. Nothing is expanded
 into a list, so the range costs no memory however long it is.
+
+The one limit is the calendar. A date prints with a four-digit year, so an axis that would
+pass the year 9999 before the last row stops the run with an error rather than printing a
+five-digit year. Give it a `to` inside the calendar, or a smaller `step`.
 
 ### `step` — how far each row moves
 
@@ -211,7 +215,7 @@ three minutes and three months should not rest on the case of one letter.
      step="15m" format="YYYY-MM-DD HH:mm"/>
 ```
 
-`./run axis.tdc (count=4)`
+`tdcv2 axis.tdc (count=4)`
 
 ```
 2026-01-01 09:00
@@ -235,7 +239,7 @@ on days and decides the answer on months:
 <gen type="date" from="2026-01-31" order="sequential" step="1mo" format="YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=4)`
+`tdcv2 axis.tdc (count=4)`
 
 ```
 2026-01-31
@@ -256,7 +260,7 @@ A filter, not a step:
      weekdays="mon..fri" format="ddd YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=6)`
+`tdcv2 axis.tdc (count=6)`
 
 ```
 Thu 2026-01-01
@@ -276,7 +280,7 @@ combine — "every 12 hours, working days only" needs both words:
      step="12h" weekdays="mon..fri" format="ddd YYYY-MM-DD HH:mm"/>
 ```
 
-`./run axis.tdc (count=6)`
+`tdcv2 axis.tdc (count=6)`
 
 ```
 Fri 2026-01-02 00:00
@@ -318,7 +322,7 @@ Give a walked range both ends and it loops when it runs out, the way a short lis
 <gen type="date" range="2026-01-01..2026-01-03" order="sequential" format="YYYY-MM-DD"/>
 ```
 
-`./run axis.tdc (count=7)`
+`tdcv2 axis.tdc (count=7)`
 
 ```
 2026-01-01
@@ -332,10 +336,10 @@ Give a walked range both ends and it loops when it runs out, the way a short lis
 
 `cycle="false"` turns running out into a refusal instead:
 
-`./run axis.tdc (range of 2 days, count=4, cycle=false)`
+`tdcv2 axis.tdc (range of 2 days, count=4, cycle=false)`
 
 ```
-tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source
+error[TDC340]: cycle="false" ends the walk after 2 values, so row 3 of 4 has none
 ```
 
 An **open** axis has no end to wrap at, so `cycle` means nothing there.
@@ -350,7 +354,7 @@ so `youngest="18" oldest="65"` gives working-age adults.
 <gen type="date" value="birth" youngest="18" oldest="65" format="MM/DD/YYYY"/>
 ```
 
-`./run demo.tdc (5 rows)`
+`tdcv2 demo.tdc (5 rows)`
 
 ```
 07/05/1997
@@ -382,7 +386,7 @@ or "as of" fields.
 <gen type="date" value="now"   format="YYYY-MM-DDTHH:mm:ss.SSS"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 value="today" format="LL"                       April 23, 2026
@@ -407,7 +411,7 @@ instant you named, in every run.
      format="YYYY-MM-DDTHH:mm:ss"/>
 ```
 
-`./run demo.tdc (5 rows)`
+`tdcv2 demo.tdc (5 rows)`
 
 ```
 2026-05-02T09:00:04
@@ -447,7 +451,7 @@ share of the rows.
 </sequence>
 ```
 
-`./run stay.tdc (6 rows)`
+`tdcv2 stay.tdc (6 rows)`
 
 ```
 2026-02-06  2026-02-16
@@ -485,7 +489,7 @@ A single value is the same distance on every row:
 </sequence>
 ```
 
-`./run ship.tdc (4 rows)`
+`tdcv2 ship.tdc (4 rows)`
 
 ```
 2026-05-23  2026-05-24
@@ -501,6 +505,10 @@ make both bounds negative — `plus="-10..-3d"` is three to ten days earlier.
 Months and years move by the calendar rather than by a fixed number of days, so
 `2026-01-31` plus one month is `2026-02-28` — the same clamping
 [`step`](#a-calendar-step-keeps-the-day-of-the-month) does.
+
+A date prints with a four-digit year, so an offset has to land in the years 1 to 9999. One
+that lands outside them stops the run with an error that names the offset's column and the
+row. Shorten `plus`, or keep the source further from the edge of the calendar.
 
 ### A distance read from another column
 
@@ -518,7 +526,7 @@ column name and a unit, and the distance is read from that column, row by row:
 </sequence>
 ```
 
-`./run appointments.tdc (4 rows)`
+`tdcv2 appointments.tdc (4 rows)`
 
 ```
 09:26–10:11  (45 min)
@@ -554,7 +562,7 @@ arithmetic runs on that. Any `format` works, under any locale.
 </env>
 ```
 
-`./run visit.tdc (4 rows)`
+`tdcv2 visit.tdc (4 rows)`
 
 ```
 20.03.2026  03.04.2026
@@ -567,6 +575,13 @@ The one case with nothing to read from is a date TDC did not generate — a colu
 loaded by [`file`](./file.md), for instance. There only the text exists, so it
 must be in ISO form (`YYYY-MM-DD`), which means one thing in every locale.
 Anything else is refused rather than guessed at.
+
+This holds for a walked source as well. An axis that steps by hours and prints only the
+date still hands each row's time to the dates measured from it.
+
+The offset's own `format` and `local` decide how **it** prints, whatever the source used.
+A source printed in Russian can have an offset printed in German, and an offset with no
+`local` prints in the language of the `<env>`.
 
 ### The source may be walked, drawn, or another offset
 
@@ -583,7 +598,7 @@ days after **its own** order:
 </sequence>
 ```
 
-`./run orders.tdc (4 rows)`
+`tdcv2 orders.tdc (4 rows)`
 
 ```
 2026-01-01  2026-01-06
@@ -607,7 +622,7 @@ from it: signed, expires a year later, remind a month before that.
 <sequence name="Remind"><gen type="date" of="Expires" plus="-30d" format="D MMMM YYYY"/></sequence>
 ```
 
-`./run lease.tdc (4 rows)`
+`tdcv2 lease.tdc (4 rows)`
 
 ```
 5 February 2026 | 5 February 2027 | 6 January 2027
@@ -620,6 +635,9 @@ A row whose source has no date — one that a `parent` filter left out, or one
 [`missing`](../guides/missing-data.md) blanked — gets no date either. There is
 nothing to measure from, and inventing one would put a confident-looking value
 in a cell the config said should be empty.
+
+`parent=` on the offset itself works the same way: the rows the parent did not pick are
+empty, and the rows it picked get the same dates they would get without the filter.
 
 ### In a branch
 
@@ -641,25 +659,30 @@ sequence's `<gen if="…">` branches. Each row the branch holds is measured from
 </tdc>
 ```
 
-`./run shipping.tdc`
+`tdcv2 shipping.tdc`
 
 ```
 March 23 | courier | March 27
 March 6 | courier | March 11
 March 13 | pickup | same day, at the counter
-March 21 | pickup | same day, at the counter
-March 7 | pickup | same day, at the counter
-March 17 | courier | March 19
+March 21 | courier | March 23
+March 7 | courier | March 10
+March 17 | pickup | same day, at the counter
 ```
 
 A ranged `plus=` in a branch draws each row's step from that row's own stream, so a row keeps
 its step when the branch split around it changes.
 
+A date can be measured from a column, a field of a record (`of="Stay.from"`), a field of a
+[pool](../pools/overview.md), a branch or a case, and a template that prints a date, such as
+`person.b_day`. A blank source gives a blank result, and a source with `repeat=` is refused
+(`TDC240`): a list holds no one date to count from.
+
 ### What `of` rules out
 
 `of` places the date relative to another column, so the attributes that place its
 **own** draw say nothing any more: `value`, `from`, `to`, `range`, `oldest`,
-`youngest`, `order` and `step`. Writing one beside `of` is refused (`TDC264`)
+`youngest`, `order`, `step`, `precision` and `weekdays`. Writing one beside `of` is refused (`TDC264`)
 rather than ignored — a config that asks for June dates and gets January ones is
 right about what it asked for and wrong about what it got.
 
@@ -679,10 +702,10 @@ instead — `${{Later|mask:x}}`, `${{Later|upper}}` — which is where it works 
 A plain `type="date"` with no `of` reads every one of them normally; it is the offset
 that cannot.
 
-An offset reads a sibling column as the row is built, which the streaming path
-cannot do yet, so a config using one is built [in memory](../guides/large-outputs.md).
-TDC routes it there on its own; you only notice if you force the streaming engine with
-`--engine 2`, which refuses it by name rather than approximating.
+An offset reads only its own row: the date it measures from and, for `plus="Length m"`, the
+distance. A ranged `plus=` draws each row from a stream keyed by that row. So an offset
+[streams](../guides/large-outputs.md) like any other column: a config full of offsets runs in
+bounded memory, `--jobs` splits it, and every engine prints the same bytes.
 
 ## Formatting the output
 
@@ -725,20 +748,35 @@ unpadded pairs differ visibly:
 > **These are tokens, and a near-miss is refused**
 >
 > Every name in the table composes with the others. `LL [at] HH:mm` gives
-> `March 5, 2024 at 00:00`; the named forms are not whole-format keywords that only work
+> `March 5, 2024 at 09:04`; the named forms are not whole-format keywords that only work
 > alone.
 >
 > **A letter that looks like a token but is not one is an error, not text.** `hh:mm A` is
-> Moment's 12-hour clock and AM/PM marker, which TDC does not have; it used to print itself
-> — `hh:00 A` — and the run said nothing. It now fails `check` and names what to do:
+> Moment's 12-hour clock and AM/PM marker, which TDC does not have. It fails `check`, and the
+> error names what to do:
 >
 > ```
 > error[TDC152]: date format: "hh" is not a token — write it as [hh] if it is meant to be literal text
 > ```
 >
-> Ordinary words are untouched, because their letters are not token letters: `DD of MM`
-> still gives `05 of 03`. Bracket anything you want kept verbatim, which is the rule
-> [below](#literal-text-with-brackets) anyway.
+> The same goes for tokens from other languages. `yyyy` is the year in Java and .NET, and here
+> the year is `YYYY`; `Do` in Moment means "11th", and there is no such token here. For a year
+> and an ordinal the error names the token to write:
+>
+> ```
+> error[TDC152]: date format: "yyyy" is not a token — write it as [yyyy] if it is meant to be literal text
+> help: did you mean "YYYY"?
+> ```
+>
+> **A letter repeated more times than its token has is an error too.** `DDD` is the day of the
+> year in Moment and Java. TDC has no such token, and the longest one with that letter is `DD`.
+> The same goes for `HHH`, `MMMMM` and `YYYYYY`. Tokens of different letters may stand side by
+> side: `YYYYMMDD` gives `20240305`.
+>
+> **A token is read wherever its letters stand, inside a word too.** In `version YYYY` the `s`
+> is a token, and the output is `ver7ion 2024`. Put every word in
+> [brackets](#literal-text-with-brackets): `[version] YYYY` gives `version 2024`, and
+> `DD [of] MM` gives `05 of 03`.
 >
 > **`mm` is minutes; the month is `MM`.** `%m` and a hand-written `yyyy-mm-dd` both mean the
 > month, so `YYYY-mm-DD` is an easy slip — and on a date without a time it prints `2025-00-24` on
@@ -763,7 +801,7 @@ and only the writing differs:
 <gen type="date" value="2020-01-01..2024-12-31" format="LL"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 YYYY-MM-DD    DD.MM.YYYY    DD MMM YYYY    LL
@@ -781,7 +819,7 @@ fixed text:
 <gen type="date" value="2024-03-15..2024-03-15" format="[date:] YYYY-MM-DD"/>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 date: 2024-03-15
@@ -794,15 +832,15 @@ date: 2024-03-15
 `dddd` and `ddd`. The default locale is `en`. Numeric templates like `YYYY-MM-DD` and
 `DD.MM.YYYY` never depend on the locale — only on the template you write.
 
-Where the words come from: twenty-four locales are built into the engine, and any
-other locale whose data pack ships a `DATE_LOCALE.json` — seventy do — translates
-its dates the moment the pack is visible. Georgian, Latvian, Kazakh and their kind
-render their own months and weekdays now, including the in-a-date month form
-(`15 იანვარს`), where they used to fall back to English without a word. A shipped
-file carries `L` and `LL`; `LLL` and `LLLL` are taken from it when it writes them
-and derived otherwise — `LL` plus the time, the weekday in front. A locale with no
-date words at all still renders English, and the validator says so rather than
-letting it pass silently.
+The locales listed under `local` in the [table above](#at-a-glance) are built into the
+engine. Any other locale translates its dates once its data pack is installed and ships a
+`DATE_LOCALE.json`: Georgian, Latvian, and Kazakh render their own months and weekdays,
+including the month form used inside a date (`15 იანვარს`). The file carries `L` and `LL`;
+`LLL` and `LLLL` are taken from it when it has them, and are otherwise `LL` plus the time,
+with the weekday in front.
+
+A locale with no date words renders English when it is set on `<env>`, with a warning
+(`TDC272`). Set on the `<gen>` itself, it is refused (`TDC153`).
 
 Here is the fixed date `2024-03-15` under `format="LL"`, first in the default English
 locale, then re-rendered with `local="ru"` to show the localized month name and
@@ -813,7 +851,7 @@ long-date form — a deliberate localization demo:
 <gen type="date" value="2024-03-15..2024-03-15" format="LL" local="ru"/> <!-- Russian -->
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 default (en)   March 15, 2024
@@ -821,6 +859,10 @@ local="ru"     15 марта 2024 г.
 ```
 
 `L` shifts the same way: `03/15/2024` in `en`, `15.03.2024` in `ru`.
+
+A month written **after a day number** takes the form the language uses there, and the short
+name follows the same rule as the full one. In Russian `D MMMM` is `15 марта` and `D MMM` is
+`15 мар.`; with no day before it, `MMMM YYYY` and `MMM YYYY` are both `март 2024`.
 
 ## Gotchas, in one place
 
@@ -838,10 +880,12 @@ local="ru"     15 марта 2024 г.
   [`--now`](../reference/cli.md#--now--pin-the-clock).
 - `of` measures from another column and `plus` says how far. The column named must be
   declared **above**, and the attributes that bound the generator's own draw (`from`, `to`,
-  `value`, `range`, `order`, `step`, `oldest`, `youngest`) are refused beside it.
+  `value`, `range`, `order`, `step`, `oldest`, `youngest`, `precision`, `weekdays`) are refused beside it.
 - An offset works from the date the source column generated, not from the text it printed,
   so any `format` and any `local` are fine. Only a date TDC did not generate — one read from
   a file — has to be in ISO form.
+- Dates live in the years 1 to 9999, the years a four-digit year can spell. An offset or an
+  endless walk that leaves them stops the run with an error.
 - `format` applies **only** to dates. On template identifiers (SSN, IBAN, phone…) it is an error — shape those with [interpolation filters](../core-concepts/output-formatting.md) instead.
 
 ## See also

@@ -30,7 +30,7 @@ Take an `Age` field and print six records with no condition at all:
 </block>
 ```
 
-`./run age.tdc (6 rows)`
+`tdcv2 age.tdc (6 rows)`
 
 ```
 1. age 15
@@ -50,7 +50,7 @@ condition is false, TDC drops the whole line:
 </block>
 ```
 
-`./run age.tdc (6 rows)`
+`tdcv2 age.tdc (6 rows)`
 
 ```
 3. age 18 — adult
@@ -69,15 +69,16 @@ renumber the rest.
 >
 > Inside `if` the operators are written **as-is**: `if="Age < 18"`,
 > `if="A >= 1 && B <= 9"`. TDC does **not** expand XML entities — `if="Age &lt; 18"`
-> breaks with error `TDC103`. Use the plain characters.
+> is refused with error `TDC100`. Use the plain characters.
 
 ## Where `if` applies
 
-The same expression language works on three tags, with slightly different effects:
+The same expression language works on these tags, with slightly different effects:
 
 | Tag                                                     | Effect of a false `if`                                                                   |
 | :------------------------------------------------------ | :--------------------------------------------------------------------------------------- |
-| [`<line>`](../reference/tags.md)                       | The entire line is suppressed — including the between-row separator.                     |
+| [`<line>`](../reference/tags.md)                       | The entire line is suppressed, together with its [`<delimiter_line>`](../core-concepts/output-formatting.md). `<delimiter_block>`, the separator between records, still prints. |
+| [`<group>`](relational-tables.md#several-lines-per-element-group) | Every line in the group is suppressed at once.                                |
 | [`<data>`](../reference/tags.md)                       | Just that text chunk is suppressed; the other `<data>` on the same line still print.     |
 | [`<gen>`](../generators/overview.md) in a `<sequence>` | Makes a **conditional sequence** (below). Generators aren't allowed in the output block. |
 
@@ -92,7 +93,7 @@ obvious at a glance:
 </block>
 ```
 
-`./run age.tdc (6 rows)`
+`tdcv2 age.tdc (6 rows)`
 
 ```
 age 15:
@@ -125,7 +126,7 @@ block stays pure formatting:
 </sequence>
 ```
 
-`./run gendered-name.tdc (6 rows)`
+`tdcv2 gendered-name.tdc (6 rows)`
 
 ```
 Female: Emma
@@ -204,7 +205,7 @@ The ordering operators `<`, `>`, `<=`, `>=` always coerce both operands to numbe
 </block>
 ```
 
-`./run age-bands.tdc (6 rows)`
+`tdcv2 age-bands.tdc (6 rows)`
 
 ```
 age 15: under18
@@ -229,7 +230,7 @@ score cutoffs.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role == admin"> [admin]</data><data if="Role != admin"> [regular]</data></line>
 ```
 
-`./run roles.tdc (6 rows)`
+`tdcv2 roles.tdc (6 rows)`
 
 ```
 1. guest: [regular]
@@ -260,7 +261,7 @@ They part company exactly where the number and the characters differ:
 </tdc>
 ```
 
-`./run strict.tdc`
+`tdcv2 strict.tdc`
 
 ```
 "7": ==7 ===7
@@ -302,7 +303,7 @@ number, what counts as true, and which operator answers which question.
 <line><data>${{_count}}. ${{Role}}/${{Age}}:</data><data if="Role == admin && Age >= 18"> adult-admin</data><data if="Age < 18 || Age > 65"> flagged</data></line>
 ```
 
-`./run logical.tdc (6 rows)`
+`tdcv2 logical.tdc (6 rows)`
 
 ```
 1. guest/15: flagged
@@ -324,7 +325,7 @@ matches neither, so it gets no tag at all.
 
 | Operator | Meaning                                                                   |
 | :------- | :------------------------------------------------------------------------ |
-| `+`      | Addition (numeric if either operand is a number; otherwise concatenation) |
+| `+`      | Addition when both sides read as numbers; otherwise the two are joined as text |
 | `-`      | Subtraction (operands coerced to number)                                  |
 | `*`      | Multiplication                                                            |
 | `/`      | Division                                                                  |
@@ -335,7 +336,7 @@ Arithmetic works inside a comparison:
 <line><data>${{_count}}/${{_total}} age ${{Age}}:</data><data if="_count * 2 > _total"> [second-half]</data><data if="Age + 5 >= 45"> [+5>=45]</data><data if="Age - 18 > 0"> [adult]</data><data if="Age / 10 >= 4"> [/10>=4]</data></line>
 ```
 
-`./run arithmetic.tdc (6 rows)`
+`tdcv2 arithmetic.tdc (6 rows)`
 
 ```
 1/6 age 15:
@@ -356,15 +357,16 @@ sequence just to hold the derived number.
 > **Unsupported operators**
 >
 > `??` (nullish) is refused by validation, before a single row is drawn —
-> `error[TDC101]: unsupported operator "??" in if expression`, and no output at all. The
+> `error[TDC101]: unsupported operator "??" in an if expression`, and no output at all. The
 > message lists every operator and function that IS available.
 >
-> `%` is not among the refused any more: it is the remainder, and it is Euclidean, so
-> `-7 % 3` is `2`. `if="_count % 2 == 0"` selects every second row.
+> `%` is supported: it is the remainder, and it is Euclidean, so `-7 % 3` is `2`. `if="_count % 2 == 0"` selects every second row.
 >
-> `?.` (optional chaining) is worse because it fails **silently**: the parser reads
-> `X?.length` as a plain dotted access `X.length`, which the `X.Value` shorthand turns
-> into the test `X == "length"` — almost always false. Don't use `?.` in `if`.
+> `?.` (optional chaining) is not refused, and it does not mean what it means in JavaScript:
+> the parser reads `X?.length` as a plain dotted access `X.length`, which the `X.Value`
+> shorthand turns into the test `X == "length"` — almost always false. When the config lists
+> the values of `X`, `check` warns with [`TDC216`](../reference/errors.md). When they come from
+> a pack or a file, nothing warns. Don't use `?.` in `if`.
 
 ## The `X.Value` shorthand in action
 
@@ -374,7 +376,7 @@ sequence just to hold the derived number.
 <line><data>${{_count}}. ${{Role}}:</data><data if="Role.admin"> [Role.admin]</data><data if="!Role.admin"> [!Role.admin]</data></line>
 ```
 
-`./run dotted.tdc (6 rows)`
+`tdcv2 dotted.tdc (6 rows)`
 
 ```
 1. guest: [!Role.admin]
@@ -431,7 +433,7 @@ header only on the first record.
 </block>
 ```
 
-`./run json-list.tdc (4 rows)`
+`tdcv2 json-list.tdc (4 rows)`
 
 ```
 --- HEAD ---
@@ -474,15 +476,15 @@ Combine `==`, `&&`, `>=`, and `!(…)` in one line:
 </block>
 ```
 
-`./run combined.tdc (6 rows)`
+`tdcv2 combined.tdc (6 rows)`
 
 ```
-Mary (Female, 36) — not male
-Robert (Male, 10)
-Patricia (Female, 32) — not male
-Barbara (Female, 14) — not male
-John (Male, 16)
-David (Male, 20) — adult male
+Dorothy (Female, 36) — not male
+Tanner (Male, 10)
+Emily (Female, 32) — not male
+James (Male, 14)
+Regina (Female, 16) — not male
+Manuel (Male, 20) — adult male
 ```
 
 The `adult male` tag shows only when both conditions are true (`Gender == Male` and

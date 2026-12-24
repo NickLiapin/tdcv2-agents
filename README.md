@@ -8,6 +8,12 @@ time you run it. CSV, JSON, SQL inserts or any text format; fields that agree wi
 other; exact shares; related tables; data packs for 95 languages and 198 countries. Think
 Faker, but for whole datasets: database seeds, test fixtures, demo data.
 
+**Why on your machine:** your data stays there ([Privacy](#privacy)), and the size is yours to
+choose — the engine writes rows straight to disk with bounded memory, so the limit is your
+disk, not RAM: a billion rows or many gigabytes from one config
+([large outputs](https://nickliapin.github.io/tdcv2/docs/guides/large-outputs)). A cloud
+sandbox could neither hold nor hand back files that size.
+
 Two parts, one version:
 
 - **a skill** — teaches the agent the TDC language, the workflow and the traps
@@ -20,8 +26,8 @@ Two parts, one version:
 
 **Claude Code and Cowork** — the plugin brings both the skill and the server. The simplest
 way: in claude.ai or the Claude app, **Customize → Plugins → Discover**, find **TDCv2 — Fake &
-Test Data Generator**, **Add**; Claude Code picks it up at the next session and keeps it updated.
-Or from this repository's marketplace:
+Test Data Generator**, **Add**; Claude Code picks it up at the next session.
+The directory can be several versions behind; this repository's marketplace has the newest:
 
 ```sh
 claude plugin marketplace add NickLiapin/tdcv2-agents
@@ -34,21 +40,21 @@ Install one way, not both — otherwise the skill loads twice and two servers st
 where your agent looks for it:
 
 ```sh
-npx -y tdcv2-mcp@0.4.0 install-skill            # ~/.claude/skills/tdcv2
-npx -y tdcv2-mcp@0.4.0 install-skill --agents   # ~/.agents/skills/tdcv2
-npx -y tdcv2-mcp@0.4.0 install-skill --project  # ./.claude/skills/tdcv2
-npx -y tdcv2-mcp@0.4.0 install-skill --dir <skills folder>
+npx -y tdcv2-mcp@0.7.0 install-skill            # ~/.claude/skills/tdcv2
+npx -y tdcv2-mcp@0.7.0 install-skill --agents   # ~/.agents/skills/tdcv2
+npx -y tdcv2-mcp@0.7.0 install-skill --project  # ./.claude/skills/tdcv2
+npx -y tdcv2-mcp@0.7.0 install-skill --dir <skills folder>
 ```
 
 **Any MCP client** (Claude Desktop, Cursor, VS Code…):
 
 ```json
-{ "mcpServers": { "tdcv2": { "command": "npx", "args": ["-y", "tdcv2-mcp@0.4.0"] } } }
+{ "mcpServers": { "tdcv2": { "command": "npx", "args": ["-y", "tdcv2-mcp@0.7.0"] } } }
 ```
 
 Claude Desktop starts servers in `/`: add `"env": {"TDCV2_PROJECT": "/path/to/project"}` to
 that entry so the files have a folder to go to. On Windows use `"command": "npx.cmd"` if the
-client cannot start `npx`. Everything needs Node.js 20 or newer.
+client cannot start `npx`. Everything needs Node.js 22.22.2 or newer in the 22 line, or 24.15 or newer.
 
 Step by step for each agent and client: [TDC for AI agents](https://nickliapin.github.io/tdcv2/docs/ai-agents/overview).
 
@@ -65,10 +71,10 @@ folder it is started in.
 
 Network access, all of it:
 
-- the plugin starts the server with `npx -y tdcv2-mcp@0.4.0`, its own version
+- the plugin starts the server with `npx -y tdcv2-mcp@0.7.0`, its own version
   (`scripts/mcp-launch.mjs`), so the first start downloads that exact version and its
   dependencies, the TDCv2 engine among them, from the npm registry;
-- `npx -y tdcv2-mcp@0.4.0 …` in the commands above does the same, and so does `npx -y tdcv2@0.4.0 …`,
+- `npx -y tdcv2-mcp@0.7.0 …` in the commands above does the same, and so does `npx -y tdcv2@0.7.0 …`,
   the exact engine version the agent runs;
 - with an engine of another version, the agent may read that version's doc page from
   `raw.githubusercontent.com`;
@@ -81,7 +87,7 @@ Nothing else is fetched, and nothing is sent. The full policy: [PRIVACY.md](PRIV
 
 ## Versions
 
-This release, 0.4.0, is checked against TDCv2 0.4.0. The skill's reference is
+This release, 0.7.0, is checked against TDCv2 0.7.0. The skill's reference is
 built from the engine's documentation for that version; with another engine version the
 agent reads that version's pages, and the engine's own `check` has the last word.
 

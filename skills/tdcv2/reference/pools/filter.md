@@ -23,19 +23,19 @@ The obvious case: a patient at the northern clinic must see a doctor who works t
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
-South | Barbara -> Dr. Smith (South)
-North | Mary -> Dr. Jones (North)
-South | Dorothy -> Dr. Garcia (South)
-South | Jennifer -> Dr. Johnson (South)
-North | Elizabeth -> Dr. Jones (North)
-North | Patricia -> Dr. Jones (North)
-North | Susan -> Dr. Williams (North)
-South | Sarah -> Dr. Smith (South)
-South | Margaret -> Dr. Garcia (South)
-North | Linda -> Dr. Jones (North)
+South | Blanca -> Dr. Myers (South)
+South | Alison -> Dr. Myers (South)
+North | Lora -> Dr. Santiago (North)
+South | Phyllis -> Dr. Myers (South)
+North | Hannah -> Dr. Smith (North)
+South | Linda -> Dr. Myers (South)
+South | Helene -> Dr. Myers (South)
+North | Cynthia -> Dr. Malone (North)
+South | Lynn -> Dr. Myers (South)
+North | Doris -> Dr. Harris (North)
 ```
 
 The clinic column and the doctor's clinic agree on every row.
@@ -65,7 +65,7 @@ and the current row's columns.
 The order matters: a bare name is looked up as a member field **first**, and only then
 as a row column. A name that is both is refused rather than guessed at:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 error[TDC232]: "clinic" in filter= is both a field of pool "Doctors" and a sequence — which one is meant is not decidable
@@ -79,7 +79,7 @@ note: Rename one of them. Qualifying one side ("Doctors.clinic") does not help: 
 
 A qualified name that the pool has not got is caught too:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 error[TDC226]: filter= reads "Doctors.branch", but pool "Doctors" has no field "branch"
@@ -124,17 +124,17 @@ can afford:
 </tdc>
 ```
 
-`./run shop.tdc`
+`tdcv2 shop.tdc`
 
 ```
-budget 232 -> Clock at 11
-budget 124 -> Desk at 92
-budget 61 -> Clock at 11
-budget 148 -> Clock at 11
-budget 208 -> Rug at 198
-budget 54 -> Clock at 11
-budget 102 -> Desk at 92
-budget 60 -> Clock at 11
+budget 232 -> Rug at 11
+budget 124 -> Clock at 92
+budget 61 -> Rug at 11
+budget 148 -> Rug at 11
+budget 208 -> Lamp at 198
+budget 54 -> Rug at 11
+budget 102 -> Clock at 92
+budget 60 -> Rug at 11
 ```
 
 Nobody buys above their budget, and nothing had to be listed by hand.
@@ -142,8 +142,8 @@ Nobody buys above their budget, and nothing had to be listed by hand.
 > [!WARNING]
 > **Write `<=` and `&&` directly**
 >
-> TDC does not expand XML entities. `filter="price &lt;= Budget"` reaches the parser as
-> those nine characters and fails. Type the operator you mean.
+> TDC does not expand XML entities. In `filter="price &lt;= Budget"` the `&lt;` stays four
+> literal characters, and the config is refused (`TDC100`). Type the operator you mean.
 
 ### What it costs
 
@@ -181,7 +181,7 @@ masks any other sequence, and the fields come out empty on the rows it excludes:
 Because `filter` never produces an empty cell, "nobody matched" is an error rather than
 a gap. The message names the row and the value that narrowed it to nothing:
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 tdcv2: pool "Doctors": no member satisfies filter="clinic == Clinic" for row 3 (Clinic="South"). A filter narrows the members a row may draw from; when it narrows them to none there is nothing to substitute. Add a member that matches, or widen the filter.

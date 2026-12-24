@@ -52,7 +52,7 @@ Give the orders their own [`repeat`](../reference/attributes.md) list, then put
 `each` on the order line so it fires once per order:
 
 ```xml
-<env count="4" seed="each-demo" inject="${{%}}">
+<env count="4" seed="children" inject="${{%}}">
     <sequence name="Id"><gen type="increment" value="1"/></sequence>
     <sequence name="Name"><gen type="template" value="person.male.firstName"/></sequence>
     <sequence name="Tier"><gen type="text" value="VIP,standard" percent="50,50"/></sequence>
@@ -72,26 +72,25 @@ Give the orders their own [`repeat`](../reference/attributes.md) list, then put
 
 ## What you get
 
-`./run each-demo.tdc`
+`tdcv2 each-demo.tdc`
 
 ```
-INSERT INTO customers VALUES (1, 'James', 'standard');
-INSERT INTO orders VALUES (4, 1, 433);
-INSERT INTO orders VALUES (5, 1, 474);
-INSERT INTO customers VALUES (2, 'Michael', 'standard');
-INSERT INTO customers VALUES (3, 'John', 'VIP');
-INSERT INTO orders VALUES (11, 3, 2460);
-INSERT INTO orders VALUES (12, 3, 5137);
-INSERT INTO orders VALUES (13, 3, 7717);
-INSERT INTO customers VALUES (4, 'Robert', 'VIP');
-INSERT INTO orders VALUES (16, 4, 5249);
-INSERT INTO orders VALUES (17, 4, 2324);
+INSERT INTO customers VALUES (1, 'Raymond', 'standard');
+INSERT INTO orders VALUES (4, 1, 233);
+INSERT INTO customers VALUES (2, 'Brett', 'standard');
+INSERT INTO orders VALUES (9, 2, 283);
+INSERT INTO orders VALUES (10, 2, 282);
+INSERT INTO customers VALUES (3, 'Logan', 'VIP');
+INSERT INTO orders VALUES (11, 3, 2132);
+INSERT INTO orders VALUES (12, 3, 9627);
+INSERT INTO orders VALUES (13, 3, 7493);
+INSERT INTO customers VALUES (4, 'Lawrence', 'standard');
 ```
 
 The order line is written **once** in the config, yet it prints as many times as the
-customer has orders. Customer 2 (`Michael`) drew **zero** orders, so there are no
-order rows for him at all and no empty placeholder left behind. The two `VIP`
-customers draw from `VipOrders` and the standard customers from `StdOrders`, and each
+customer has orders. Customer 4 (`Lawrence`) drew **zero** orders, so there are no
+order rows for that customer at all and no empty placeholder left behind. The `VIP`
+customer draws from `VipOrders` and the standard customers from `StdOrders`, and each
 row iterates the right list because
 [`parent`](../guides/hierarchical-dependencies.md) already settled which list is
 active.
@@ -109,7 +108,7 @@ element**, and two extra built-ins become available:
 | :--------------- | :--------------------------------------------------------------------------------------- |
 | `${{VipOrders}}` | the **current** element. Outside the `each` line, the same name is the whole joined list |
 | `${{_item}}`     | position within the record: `1`, `2`, `3`                                                |
-| `${{_item_id}}`  | a global, unique number across the whole run — your primary key                          |
+| `${{_item_id}}`  | on a line walking a list: a unique number across the whole run — your primary key       |
 | everything else  | as usual: `${{Id}}`, [`${{_count}}`](../reference/builtins.md), any other sequence      |
 
 This is exactly why the foreign key works: `${{Id}}` still means the **customer** on
@@ -138,7 +137,7 @@ printed.
 
 ## About the order numbers
 
-Look at the primary keys: `4, 5`, then `11, 12, 13`, then `16, 17`. They **rise**, but
+Look at the primary keys: `4`, then `9, 10`, then `11, 12, 13`. They **rise**, but
 with gaps.
 
 That's deliberate. `_item_id` is computed from the record's number, so a row can be
@@ -148,9 +147,18 @@ run. The price is a gap wherever a record has fewer orders than the maximum. For
 key that's perfectly fine — real databases rarely have gap-free IDs either.
 
 Uniqueness is still ironclad, including across **multiple** lists — `StdOrders` uses
-`4, 5` while `VipOrders` uses `11, 12, 13`, and the two ranges never collide. In a
-larger check, 2000 records produced 3501 orders with 3501 distinct keys, and zero orders
+`4`, `9` and `10` while `VipOrders` uses `11, 12, 13`, and the two ranges never collide. In a
+larger check, 2000 records produced 3494 orders with 3494 distinct keys, and zero orders
 pointing at a nonexistent customer.
+
+`repeat=` lists share this numbering. Pools do not:
+
+- A pool built [for every row](../pools/per-row.md) or [for a group of
+  rows](../pools/per-group.md) counts its own lines from 1. The keys are unique within that
+  pool, but the same numbers can stand on the lines of a list or of another pool.
+- On a line walking a pool that is built once, `_item_id` is the member's position, `1`, `2`,
+  `3`, the same on every record. For a key there, give the pool a field of its own, like `id`
+  in the next section.
 
 **Why/when:** trust `_item_id` as a stable, unique, parallel-safe surrogate key.
 Reach for `_item` instead when you want a per-record sequence number (`1, 2, 3` that
@@ -180,12 +188,12 @@ the rows' foreign keys point at:
 </block>
 ```
 
-`./run visits.tdc`
+`tdcv2 visits.tdc`
 
 ```
-INSERT INTO doctors VALUES (1, 'Smith');
-INSERT INTO doctors VALUES (2, 'Johnson');
-INSERT INTO doctors VALUES (3, 'Williams');
+INSERT INTO doctors VALUES (1, 'Bennett');
+INSERT INTO doctors VALUES (2, 'White');
+INSERT INTO doctors VALUES (3, 'Harris');
 INSERT INTO visits VALUES (1, 1);
 INSERT INTO visits VALUES (2, 3);
 INSERT INTO visits VALUES (3, 2);
@@ -207,7 +215,7 @@ record printed — and so does a filter:
 <line><data>]</data></line>
 ```
 
-`./run positions.tdc`
+`tdcv2 positions.tdc`
 
 ```
 [
@@ -245,19 +253,19 @@ everything inside it once per element, in order, with that element in scope for 
 The `Depts` and `Doctors` pools are the ones from
 [Output formats → Two tables in one document](../guides/output-formats.md#two-tables-in-one-document).
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
   {"name": "Cardiology", "doctors": [
-    {"name": "Williams",
+    {"name": "Jones",
      "languages": ["English", "Polish"]}
   ]},
   {"name": "Neurology", "doctors": [
-    {"name": "Smith",
-     "languages": ["English"]},
-    {"name": "Johnson",
-     "languages": ["English"]}
+    {"name": "Gilbert",
+     "languages": ["English", "Polish"]},
+    {"name": "Villalobos",
+     "languages": ["English", "Polish"]}
   ]}
 ]
 ```
@@ -282,7 +290,7 @@ the same one copied onto every line:
 </block>
 ```
 
-`./run contacts.tdc`
+`tdcv2 contacts.tdc`
 
 ```
 #1 call
@@ -336,7 +344,7 @@ lines of the chosen path fire:
 </block>
 ```
 
-`./run lifecycle.tdc`
+`tdcv2 lifecycle.tdc`
 
 ```
 1000,1,created
@@ -345,24 +353,25 @@ lines of the chosen path fire:
 1000,4,delivered
 1001,1,created
 1001,2,paid
-1001,3,refunded
+1001,3,shipped
+1001,4,delivered
 1002,1,created
 1002,2,paid
-1002,3,shipped
-1002,4,delivered
+1002,3,refunded
 1003,1,created
-1003,2,paid
-1003,3,shipped
-1003,4,delivered
+1003,2,cancelled
 1004,1,created
 1004,2,paid
-1004,3,refunded
+1004,3,shipped
+1004,4,delivered
+1005,1,created
 ```
 
 Every order takes a **legal** path — a shipped order was paid first, a cancelled one
-never shipped — and the outcomes land in the exact proportions `<mix>` declared. The step
-number is written into the line rather than counted, because the lines of one path are
-known when the config is written.
+never shipped. Every 100 orders hold the outcomes in exactly the proportions `<mix>`
+declared; the 20 orders here are the start of such a hundred, so they come out close
+(14 / 4 / 2). The step number is written into the line rather than counted, because the
+lines of one path are known when the config is written.
 
 > [!NOTE]
 > **The shorter spelling, and when it is the right one**
@@ -380,7 +389,7 @@ known when the config is written.
 > <line each="Step"><data>${{Order}},${{Step}}</data></line>
 > ```
 >
-> `./run steps.tdc (3 orders)`
+> `tdcv2 steps.tdc (3 orders)`
 >
 > ```
 > 1000,created
@@ -415,7 +424,7 @@ The same shape covers anything with a fixed vocabulary of steps: a support ticke
 | `<data name="…">` inside an `each` line or a `<group>`                   | a named `<data>` is a **column** for Parquet, and Parquet collects columns per record, not per iterated row | `TDC209` |
 | `Orders._last` in the `if=` of the same `each` line or group              | the positions count the lines that `if=` lets through, so they cannot decide which lines those are          | `TDC215` |
 
-`./run broken.tdc  (each on a non-list)`
+`tdcv2 broken.tdc  (each on a non-list)`
 
 ```
 error[TDC207]: each="Tier" — that sequence holds one value, not a list

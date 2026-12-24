@@ -1,16 +1,19 @@
 # Expressions
 
-The little language with four homes, all reading the same way:
+One small language, read the same way everywhere it is used:
 
 | Where             | It answers                                                                       |
 | :---------------- | :------------------------------------------------------------------------------- |
-| `if=`             | whether a `<gen>`, a `<line>`, a `<case>` or a `<data>` takes part in this row    |
+| `if=`             | whether a `<gen>`, a `<data>`, a `<line>`, or a `<group>` takes part in this row  |
 | `filter=`         | which members of a [pool](../pools/filter.md) this row may draw from             |
+| `missing_when=`   | on which rows a value [may go missing](../guides/missing-data.md)                |
+| `renew=`          | on which rows a [pool](../pools/per-group.md) is built anew                      |
+| `that=` and `each=` of an `<assert>` | whether a [check on the data](../constructs/self-checking.md) holds |
 | `expr=`           | the VALUE of a [`formula`](../generators/formula.md) column                      |
 | a distribution parameter | the value of `mean`, `sd`, `lambda` … [on this row](../guides/statistical-distributions.md#a-parameter-can-follow-another-column) |
 
-The first two consume the answer as a yes/no and throw the value away; the last two keep
-it. Same operators, same functions, same names for the same columns — which is what stops
+The last two keep the value the expression gives; all the others read it as a yes or no. Same
+operators, same functions, same names for the same columns — which is what stops
 a condition and a computed column from coming to mean different things by the same words.
 
 ```xml
@@ -26,7 +29,7 @@ a condition and a computed column from coming to mean different things by the sa
 </sequence>
 ```
 
-`./run shipping.tdc`
+`tdcv2 shipping.tdc`
 
 ```
 US NAFTA 2kg parcel
@@ -53,8 +56,16 @@ did not — the same shape as an `else`.
 | `_count`, `_last` | a [built-in](builtins.md) — the row number, the last-row flag           |
 
 A bare word is what lets `Gender == Male` be written without quotes. It also means a **typo
-compares against itself and quietly matches nothing** — which is why an unknown name on the
-right of a dot raises [TDC193](errors.md) rather than passing.
+is compared as a word and matches nothing**, so `check` looks for typos:
+
+- An unknown name on the left (`Gendr == Male`) or an unknown field (`Person.Emial`) is an
+  error, [TDC215](errors.md).
+- A word the column never produces (`Gender == Mal`, `Gender.Mal`) is a warning,
+  [TDC216](errors.md), and the run goes on with a branch that no row takes.
+- For a column drawn from a pack or a file, the config does not list the values, so a
+  misspelled word is not reported.
+- A word one slip away from a column's name (`Pirce` beside a column `Price`) is a warning,
+  [TDC330](errors.md). If the word itself is meant, put it in quotes: `'Pirce'`.
 
 ## Whole numbers
 
@@ -104,6 +115,15 @@ mean an identifier rather than a number.
 One edge worth knowing: −2⁶³ can be reached by arithmetic but not written as a literal, since
 `-9223372036854775808` is a minus sign applied to a magnitude one past the largest positive.
 
+## Fractions
+
+A fraction is printed with the shortest digits that read back as the same number, so `0.1 + 0.2` is
+`0.30000000000000004`. An exponent appears only from `1e+21` up and below `1e-6`. `decimals=` on the
+[formula](../generators/formula.md) rounds the result.
+
+A text column takes part in arithmetic when its text is a number: `42`, `.5`, `1e3`, `0x10`. Text such
+as `1,5` or `1 000` is not one.
+
 ## Operators
 
 | Group      | Operators                        |
@@ -137,8 +157,8 @@ values deliberately, put them next to each other where they are printed:
 > answered 1, so a `%` that borrowed the host convention would make one engine give two
 > different answers to the same question depending on which layer you reached for.
 
-`in` takes a list on its right and nothing else — a list anywhere else raises
-[TDC259](errors.md). Comparison inside it is as loose as `==`, so a text column against a
+`in` takes a list on its right. A single quoted value or a column there works as `==`. A
+`[…]` list anywhere else raises [TDC259](errors.md). Comparison inside it is as loose as `==`, so a text column against a
 list of numeric words still matches.
 
 ```xml
@@ -316,8 +336,8 @@ value that ran past its range is usually the caller's arithmetic, not a mistake,
 ## A column that reads its own past
 
 Every function above answers from ONE row. `prev(Column, initial)` is the exception: it
-reads `Column` from the row before this one, and on the first row it gives `initial`
-instead. That is what a random walk needs — each row is the previous row plus a step —
+reads `Column` from the row before this one. On the first row, and after a row where `Column`
+came out empty, it gives `initial` instead. That is what a random walk needs — each row is the previous row plus a step —
 and what no expression could say before.
 
 ```xml
@@ -354,8 +374,8 @@ What the mode costs, and what it refuses:
 - `mode="sequential"` together with `engine="2"` or `engine="3"` is refused, naming both
   attributes. Those engines resolve any row without the one before it — that is their
   design — so the two cannot both be honoured.
-- `prev()` inside an `if=` is refused as well, and so is `prev()` inside a `filter=` or an
-  assert — a condition is answered per row, and the engine answering it may take the rows in
+- `prev()` inside an `if=` is refused as well (`TDC331`), and so is `prev()` inside a `filter=`, an
+  assert or a distribution parameter — a condition is answered per row, and the engine answering it may take the rows in
   any order. The refusal says so rather than pointing at `mode="sequential"`, which in this
   case is already there. Compute the lookback in a `<gen type="formula">` and test that
   column instead.
@@ -366,23 +386,67 @@ depends on.
 
 ## Lists inside one row
 
-A sequence with `repeat=` puts several values in one field, joined by its `separator=`.
-An expression sees the **joined text**, because that is what the field holds — so `split`
-is how a list becomes a list, and everything else works on what it hands back.
+A sequence with `repeat=` puts several values in one field, joined by its `separator=`. Printed,
+and compared with `==`, the field is that joined text. The list functions read it as a list
+instead: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` and `max`, handed the
+column by name, get its elements. The fields of a [per-row pool](../pools/per-row.md) read the
+same way.
+
+An empty list has a `count` and a `sum` of `0`. It has no `mean`, `median`, `stddev`, `min` or `max`, so
+those leave the cell empty, and a condition on them is false.
+
+A list stays a list wherever it comes from: a field of a compound sequence
+(`count(P.tags)`), an `if=` branch, a `<mix>` or a `<switch>`, a pool. And you can ask about it
+in any expression: `expr=`, `if=`, `filter=`, `missing_when=`, `renew=`, an `<assert>`, a
+distribution parameter.
 
 ```xml
 <sequence name="Prices">
   <gen type="number" value="10..200" repeat="3" separator=","/>
 </sequence>
 <sequence name="Basket">
-  <gen if="sum(split(Prices, ',')) > 300" type="text" value="large"/>
+  <gen if="sum(Prices) > 300" type="text" value="large"/>
   <gen type="text" value="ordinary"/>
 </sequence>
 ```
 
-`min` and `max` read a list as readily as loose arguments: `max(split(Prices, ','))` and
-`max(1, 9, 4)` both work. An empty separator cuts into single characters, the same unit
-`len` counts, so `count(split(s, ''))` and `len(s)` never disagree.
+A column may hold a list on some rows only. A single value is a list of one element, and an
+empty cell is an empty list:
+
+```xml
+<tdc>
+  <env count="4" seed="demo" local="en">
+    <sequence name="Kind"><gen type="text" value="retail,bulk"/></sequence>
+    <sequence name="Qty">
+      <gen if="Kind == 'bulk'" type="number" value="10..90" repeat="2..4" separator=";"/>
+      <gen type="number" value="1..9"/>
+    </sequence>
+    <sequence name="N"><gen type="formula" expr="count(Qty)"/></sequence>
+    <sequence name="Sum"><gen type="formula" expr="sum(Qty)"/></sequence>
+  </env>
+  <block><line><data>${{Kind}} | ${{Qty}} | ${{N}} | ${{Sum}}</data></line></block>
+</tdc>
+```
+
+`tdcv2 qty.tdc`
+
+```
+retail | 2 | 1 | 2
+bulk | 72;89 | 2 | 161
+bulk | 83;42;58;40 | 4 | 223
+retail | 4 | 1 | 4
+```
+
+A value glued together from several parts is text, even when one of the parts is a list. To
+count its elements, give that part a name: `count(P.tags)`, not `count(P)`.
+
+Every other function and every operator still sees the text: `len(Prices)` counts its
+characters, separators included. `split` is for text that is not a list column, such as
+`split(Code, '-')`.
+
+`min` and `max` read a list as readily as loose arguments: `max(Prices)` and `max(1, 9, 4)` both
+work. An empty separator cuts into single characters, the same unit `len` counts, so
+`count(split(s, ''))` and `len(s)` never disagree.
 
 > [!NOTE]
 > **`at` counts from zero, and refuses an index that is not one**
@@ -393,18 +457,16 @@ is how a list becomes a list, and everything else works on what it hands back.
 > first.
 >
 > Everything else is refused rather than answered with that same empty string: a negative
-> index, a fractional one, an index that is not a number, and a subject that was never split.
-> That last one is the mistake everybody makes first —
+> index, a fractional one, an index that is not a number, and a subject that is not a list:
 >
 > ```xml
-> <gen if="at(Prices, 1) > 100" …/>   <!-- refused: TDC260 -->
-> <gen if="at(split(Prices, ','), 1) > 100" …/>   <!-- what was meant -->
+> <gen if="at(Code, 1) > 100" …/>     <!-- refused: TDC260 — Code holds one value -->
+> <gen if="at(Prices, 1) > 100" …/>   <!-- Prices is a repeat= list: its second element -->
 > ```
 >
-> `Prices` is the joined text, so the first line asked for the second element of a
-> one-element list and used to render a blank column while the run reported success.
-> Written-out mistakes are caught by `tdcv2 check` before a row exists; an index worked out
-> at run time — `at(list, _count - 1)` — is checked as the row is built.
+> `Code` holds one value per row, so the first line asks for the second element of something
+> that has no elements. Written-out mistakes are caught by `tdcv2 check` before a row exists; an
+> index worked out at run time — `at(list, _count - 1)` — is checked as the row is built.
 
 ## Why TDC computes its own transcendentals
 
@@ -424,26 +486,19 @@ step, so that bit becomes a different row, and a different file, on a tool whose
 promise is that five implementations produce the same bytes.
 
 So TDC computes these itself, the way it already computes its own random numbers rather than
-trusting each language's. Every one lands within **4 ulp** of the true value — the same
-neighbourhood a libm occupies — and, far more importantly, on the **same** double in all five.
+trusting each language's. Every one lands within **4 ulp** of the true value, whatever the size
+of the argument. And, far more importantly, all of them land on the **same** double in all five.
 Matching any particular libm is not the goal and could not be: the libms do not match each
 other.
 
-That 4 is checked rather than claimed, on grids that run to the ends of each function's range.
-The ends are where it matters: a series truncated two terms early is invisible in the middle
+The bounds are checked rather than claimed, on a grid of points for each function. The ends of
+an interval are where it matters: a series truncated two terms early is invisible in the middle
 of an interval and thirteen ulp out at the edge, which is exactly the bug the check was
 written after.
 
-`pow` is the one function with a wider bound, for a reason worth knowing:
-
-| exponent | how it is computed | drift |
-| :--- | :--- | :--- |
-| whole, or a half | repeated squaring, `sqrt` for the half | grows with the exponent — ~4 ulp at 3, ~22 at 20 |
-| anything else | `exp(y · log x)` | grows with \|y · log x\| — ~2 ulp at 1, ~457 at 400 |
-
-Both come from amplification, not from a defect: squaring doubles whatever error it was
-handed, and `exp` turns an absolute error in its argument into a relative one in its answer.
-Twelve significant digits survive either way.
+Most are closer than that: `gamma`, `beta` and `zeta` stay within 1 ulp, `pow`, `erf`, `lgamma`
+and `digamma` within 2, `erfc` within 3. The size of an angle costs nothing either:
+`sin(1000000000)` is as close as `sin(1)`.
 
 ```xml
 <sequence name="Month"><gen type="increment" value="1"/></sequence>
@@ -473,10 +528,10 @@ Twelve significant digits survive either way.
 
 That file was run through all five implementations and produced those bytes in every one.
 
-Two things follow from computing them rather than borrowing them. `pow` with a whole-number
-exponent goes through repeated squaring, so `pow(10, 3)` is exactly 1000 rather than
-999.9999999999998 — a config comparing against a round number would have noticed. And the
-circular functions take **radians**, with no degree variant: one convention, stated once.
+Two things follow from computing them rather than borrowing them. `pow` rounds once, at the end,
+so a whole answer comes out whole: `pow(10, 3)` is exactly 1000 rather than 999.9999999999998,
+and `pow(100, 0.5)` is exactly 10. A config comparing against a round number would have noticed.
+And the circular functions take **radians**, with no degree variant: one convention, stated once.
 
 ### The pair that exists because subtraction loses things
 
@@ -499,26 +554,12 @@ same reason, and inherit the accuracy.
 to infinity for x = 10²⁰⁰, though the answer is perfectly representable. And `log2` separates the
 exponent before taking any logarithm, so `log2(8)` is 3 rather than 2.9999999999999996.
 
-### Where the bound stops being a number of ulp
+### The one place 4 ulp does not hold
 
-Four of these carry a bound that is not simply "within 4 ulp", and saying so is
-part of the reference rather than a footnote:
-
-| Function | What holds |
-| :--- | :--- |
-| `erf` | within 4 ulp |
-| `erfc` | within 8 ulp — it passes through e^(−x²), and that exponential carries the rounding of the square |
-| `gamma` | **exact** on whole numbers to 23, within 7 ulp on all 171 a double can hold; twelve significant digits elsewhere |
-| `lgamma` | within 32 ulp away from its zeros; the meaningful bound AT x = 1 and x = 2 is absolute, under 10⁻¹³ |
-
-`lgamma` is the interesting one. It is zero at 1 and at 2, and no method that
-adds up terms of size 1 can be *relatively* accurate about their cancelling to
-nothing — the claim there has to be absolute, and it is. Both zeros come out
-exactly zero.
-
-`gamma` off the whole numbers ends in an exponential, so its drift grows with
-log Γ(x) itself: the same amplification `pow` has, for the same reason. That is
-why a whole number takes the factorial path instead.
+Between two negative whole numbers, `lgamma` and `digamma` cross zero at points that are not
+doubles. For the few doubles nearest such a point the answer is smaller than 10⁻¹³, and it is
+right to about 10⁻²⁸ rather than to 4 ulp. The zeros of `lgamma` at 1 and at 2 come out exactly
+zero.
 
 ## What is deliberately absent
 
@@ -571,5 +612,5 @@ raw character:
 
 ```xml
 <gen if="Weight > 20" .../>      <!-- yes -->
-<gen if="Weight &gt; 20" .../>   <!-- no: TDC103, the entity is four characters -->
+<gen if="Weight &gt; 20" .../>   <!-- no: TDC100, the entity is four characters -->
 ```

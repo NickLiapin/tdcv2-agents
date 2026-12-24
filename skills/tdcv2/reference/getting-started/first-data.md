@@ -45,38 +45,29 @@ What each part does:
 
 ## Step 2 — Run it
 
-The quickest way, from the repository root:
+With the npm package installed (see [Installation](installation.md)):
 
 ```bash
-./run demo.tdc        # run any file of your own
+npx tdcv2@0.7.0 demo.tdc
 ```
 
-Under the hood that's the engine's CLI. The long form is:
+After `pip install tdcv2==0.7.0`, `cargo install tdcv2@0.7.0`, or
+`dotnet tool install --global Tdcv2.Cli --version 0.7.0`, the same command is plain `tdcv2 demo.tdc`. In
+Java it is `java -jar tdcv2-0.6.0-cli.jar demo.tdc`.
 
-```bash
-node typescript/dist/cli/main.js demo.tdc
-```
-
-Once the package is published, you'll be able to run it from anywhere:
-
-```bash
-npm install -D tdcv2@0.4.0
-npx tdcv2@0.4.0 demo.tdc
-```
-
-If the engine hasn't been built yet (no `typescript/dist` folder), build it once.
-[Installation](installation.md) covers all of this.
+The rest of the site writes the short form, `tdcv2 demo.tdc`. With npm, put `npx` in
+front of it. [Ways to use TDC](ways-to-use.md) shows how to get the same rows from your own code.
 
 ## Step 3 — Look at the output
 
 Because `seed="demo"` fixes the randomness, the output is the same on every run:
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
-Emma, age 59
+David, age 59
 David, age 18
-Carol, age 53
+Alice, age 53
 ```
 
 > [!IMPORTANT]
@@ -91,17 +82,17 @@ when the config is fixed — checked into a repo, say — but you want a differe
 volume or a different draw for a one-off run:
 
 ```bash
-./run demo.tdc --count 5 --seed alt
+npx tdcv2@0.7.0 demo.tdc --count 5 --seed alt
 ```
 
-`./run demo.tdc --count 5 --seed alt`
+`tdcv2 demo.tdc --count 5 --seed alt`
 
 ```
-Alice, age 20
-Bob, age 48
-Carol, age 65
+Emma, age 20
+Emma, age 48
+Emma, age 65
+Carol, age 22
 Emma, age 22
-David, age 22
 ```
 
 A new seed gives you a different set that's just as reproducible: rerun with
@@ -116,7 +107,7 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 
 ```xml
 <tdc>
-    <env count="5" seed="demo">
+    <env count="5" seed="team">
         <sequence name="Gender">
             <gen type="text" value="Male,Female" percent="50,50"/>
         </sequence>
@@ -140,21 +131,23 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 </tdc>
 ```
 
-`./run people.tdc`
+`tdcv2 people.tdc`
 
 ```
-1. Male — John, age 72
-2. Male — James, age 18
-3. Female — Elizabeth, age 64
-4. Female — Mary, age 26
-5. Male — Robert, age 32
+1. Male — Andrew, age 74
+2. Female — Anna, age 18
+3. Female — Christie, age 52
+4. Female — Beverly, age 29
+5. Male — Gene, age 28
 ```
 
 Two things are new here:
 
 - [`percent="50,50"`](../generators/text.md) makes the [`text`](../generators/text.md)
-  generator split the rows between `Male` and `Female` in that exact ratio, instead of
-  picking uniformly at random. Over five rows that is three and two.
+  generator split the rows between `Male` and `Female` exactly in half in every 100
+  rows, instead of picking at random. Five rows are a sample of that: here, three and
+  two. A small run is the beginning of a big one, so `--count 1000` opens with these
+  same five rows.
 - [`type="template"`](../generators/template.md) with `value="person.male.firstName"`
   pulls a real first name from the built-in `person.*` data, resolved for the
   active locale — so English names under the default `en`.

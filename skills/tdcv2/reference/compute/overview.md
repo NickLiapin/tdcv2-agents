@@ -33,8 +33,8 @@ built in the order the config writes it.
 > [`<uniq>`](../constructs/unique-values.md).
 >
 > Every data pack that builds an identifier works this way: the `<gen>` siblings do the
-> drawing and the `<compute>` derives the check digit. Of the 188 bundled packs that use
-> `<compute>`, not one has a `<compute>` without a `<gen>` beside it.
+> drawing and the `<compute>` derives the check digit. Every bundled pack that uses `<compute>`
+> has a `<gen>` beside it.
 >
 > A `<sequence>` therefore holds **one or the other, never both**: a `<compute>` next to a
 > `<gen>` is [`TDC219`](../reference/errors.md). Put the `<compute>` in its own
@@ -91,12 +91,12 @@ name:
 </tdc>
 ```
 
-`./run login.tdc`
+`tdcv2 login.tdc`
 
 ```
-James Williams → jwilliams
-Robert Johnson → rjohnson
-John Smith → jsmith
+Andrew West → awest
+James Dyer → jdyer
+Colin Espinosa → cespinosa
 ```
 
 Three operations, evaluated inside out: `<slice>` takes the first letter, `<concat>`
@@ -129,7 +129,7 @@ it needs two different things — a list and a position — so each gets its own
 </tdc>
 ```
 
-`./run at.tdc`
+`tdcv2 at.tdc`
 
 ```
 1 → 200
@@ -137,10 +137,10 @@ it needs two different things — a list and a position — so each gets its own
 0 → 100
 ```
 
-`<in>` and `<index>` are slots of `<at>`. They mean nothing on their own, they never
-appear anywhere else, and swapping their order changes nothing — the name carries the
-meaning, not the position. Fourteen of the tags on these pages are slots or loop
-variables like this, and each one is introduced together with the tag that owns it.
+`<in>` and `<index>` are slots of `<at>`. They mean nothing on their own, and swapping their
+order changes nothing — the name carries the meaning, not the position. Other tags on these
+pages are slots or loop variables like this, and each one is introduced together with the tag
+that owns it.
 
 *The same lookup on the Studio canvas — the list and the position hang off named ports, not off a first and a second child. Click to open it full size.*
 
@@ -187,7 +187,7 @@ the whole thing valid:
 </tdc>
 ```
 
-`./run card.tdc`
+`tdcv2 card.tdc`
 
 ```
 5651468319671434
@@ -237,7 +237,8 @@ inferred.
 | `<replace from="[ab]"/>`          | a regular expression               | a literal match, so nothing is replaced                  |
 | `<replace from="a" to="X"/>` on `banana` | the first `a`             | `bXnXnX` — every occurrence                              |
 | `<replace from="a"/>` on `banana`, no `to=` | nothing, or an error      | `bnn` — every match is deleted                           |
-| `<equals>` of `5` and `"5"`       | different types, not equal         | equal                                                    |
+| `<equals>` of `5` and `"5"`       | different types, not equal         | equal — a one-digit string is read as its number         |
+| `<equals>` of `10` and `"10"`     | equal, like `5` and `"5"`          | an error: wrap `"10"` in `<to_number>` first             |
 | `<slice from="99">` of `abc`      | an error                           | an empty string, silently                                |
 | `<pad width="2">` of `12345`      | `12`                               | `12345` — `width` is a minimum, never a cut              |
 | `<each>` used as a string         | a string                           | an error: `cannot use a list where a string is expected` |
@@ -355,9 +356,11 @@ The built-in identifier generators are `.tdc` packs where `<compute>` sits next 
 
 ### Parameters
 
-Any attribute on the calling `<gen type="template" …>` — other than the reserved
-`type` / `value` / `local` — **replaces a same-named local `<sequence>`** in the pack
-with a constant. The pack author declares the parameter as a sequence with a default,
+An attribute on the calling `<gen type="template" …>` **replaces a same-named local
+`<sequence>`** in the pack with a constant. The names a `<gen>` already reads are taken:
+`type`, `value`, `local`, `repeat`, `separator`, `missing`, `parent`, `count`, `flag` and the
+rest of its [attributes](../reference/attributes.md). A pack that gives a sequence such a name
+is refused (`TDC170`). The pack author declares the parameter as a sequence with a default,
 and the caller can pin it:
 
 ```xml
@@ -367,7 +370,7 @@ and the caller can pin it:
 Every number now starts with the fixed area code (`area`), and the pack's own rules
 still apply to the rest — the group and serial are drawn as usual.
 
-`./run area.tdc`
+`tdcv2 area.tdc`
 
 ```
 078772009
@@ -383,8 +386,9 @@ any area code can drive, or one phone pack you aim at a specific area code.
 Sometimes a computed check digit can't be _represented_ in the target format. An ISBN-10
 check value of 10 is written as the letter `X`, so if a field has to stay purely
 numeric, those rows have to be thrown out. A pack adds one `<valid>` predicate and the
-engine **regenerates the base until it passes** — with a safety cap, so an impossible
-condition can't loop forever:
+engine **draws again what the condition reads until it passes** — with a safety cap, so an
+impossible condition can't loop forever. The rest of the row stays, and a share declared in
+the pack is exact over the values that pass:
 
 ```xml
 <sequence name="check"><compute><result> …check digit… </result></compute></sequence>
@@ -395,11 +399,11 @@ Across thousands of rows, not one will have a check value of 10 — every ISBN-1
 **by this config** is ten clean digits.
 
 The bundled `common.book.isbn10` deliberately does the opposite: it carries no `<valid>`
-and writes the `X`, because that is what a real ISBN-10 does. About one in ten ends in
-`X` — measured, 30 of 300. Add the predicate above when a column has to stay numeric;
+and writes the `X`, because that is what a real ISBN-10 does. About one in eleven ends
+in `X`. Add the predicate above when a column has to stay numeric;
 leave it off when you want the standard.
 
-`./run isbn.tdc`
+`tdcv2 isbn.tdc`
 
 ```
 4188261811

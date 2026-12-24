@@ -72,11 +72,12 @@ jobs:
         if: github.ref_type == 'tag' || inputs.registry
         run: |
           v=$(node -p "require('./server.json').version")
-          for i in $(seq 60); do
+          # npm can take a while to serve a new version: 3 minutes on 0.1.1, 15 on 0.4.0.
+          for i in $(seq 180); do
             npm view "tdcv2-mcp@$v" version >/dev/null 2>&1 && { echo "tdcv2-mcp@$v is on npm"; exit 0; }
             sleep 10
           done
-          echo "tdcv2-mcp@$v did not appear on npm in 10 minutes"; exit 1
+          echo "tdcv2-mcp@$v did not appear on npm in 30 minutes"; exit 1
       - name: publish
         if: github.ref_type == 'tag' || inputs.registry
         run: |

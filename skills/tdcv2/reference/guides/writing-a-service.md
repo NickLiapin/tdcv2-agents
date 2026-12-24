@@ -29,8 +29,8 @@ This much of it is all you need to write one:
 
 **Match the header names case-insensitively**, as HTTP requires. The five implementations do
 not spell them alike on the wire — Python's HTTP library canonicalises `X-TDC-Count` to
-`X-Tdc-Count`, and so does Go's — and every helper used on this page (`self.headers.get` in
-Python, `getRequestHeaders().getFirst` in Java, `req.headers` in Node) already ignores case.
+`X-Tdc-Count` — and every helper used on this page (`self.headers.get` in Python,
+`getRequestHeaders().getFirst` in Java, `req.headers` in Node) already ignores case.
 A service that compares the name as a plain string will work with four runtimes and not the
 fifth.
 
@@ -265,7 +265,7 @@ Run it with `javac Service.java && java Service`, then point `src` at
 using System.Net;
 using System.Text;
 
-// FNV-1a (32-bit). C# needs `unchecked` — its int does not wrap by default.
+// FNV-1a (32-bit). Without `unchecked` the constant below does not compile as an int.
 static int Fnv1a(string text)
 {
     unchecked
@@ -434,7 +434,7 @@ Any of the five, against the same config:
 </tdc>
 ```
 
-`./run demo.tdc`
+`tdcv2 demo.tdc`
 
 ```
 10047634 -> 100476340   |  account: 71102997
@@ -466,7 +466,7 @@ The seed TDC sends is stable across runs and **different for every sequence**, s
 
 Written this way, the run reproduces:
 
-`./run demo.tdc — twice`
+`tdcv2 demo.tdc — twice`
 
 ```
 run 1:  71102997  54325378  37547759
@@ -482,9 +482,10 @@ batches: row 10,000 arrives as line 0 of the second request, and it has to come 
 10,000, not as row 0 again.
 
 A generator that walks a sequence — "call `next()` N times" — has to be called in the
-right order, from the start, exactly once. A service can't guarantee any of that: the
-engine may retry a request, and requests may arrive concurrently. A stateless function of
-`(seed, i)` is immune to all of it, and it's no harder to write.
+right order, from the start, exactly once. A service can't count on any of that: with
+`parallel=` or `--jobs` several requests arrive at once and in any order, and the next run
+starts over at row 0 while the service keeps running. A stateless function of `(seed, i)`
+gives the same answers whatever the order, and it's no harder to write.
 
 ### The trap: 32 bits in five languages
 
@@ -496,7 +497,7 @@ and it comes down to one line per language:
 | Node     | `Math.imul(h, prime) >>> 0` — a plain `*` would go through a double and lose the low bits |
 | Python   | `& 0xFFFFFFFF` — integers are arbitrary-precision, so nothing overflows on its own        |
 | Java     | nothing — `int` multiplication already wraps                                              |
-| C#       | `unchecked { … }` — outside it, .NET _throws_ on overflow instead of wrapping             |
+| C#       | `unchecked { … }` — `int` wraps by itself, but `(int)0x811C9DC5` does not compile without it |
 | Rust     | `wrapping_mul` — a plain `*` _panics_ on overflow in a debug build                        |
 
 Miss it in Python and the numbers grow forever, silently producing different values from
@@ -544,20 +545,33 @@ request then carries two more headers, and the secret itself never travels:
 
 ```
 X-TDC-Timestamp: 1786000000
-X-TDC-Signature: hex(HMAC-SHA256(secret, timestamp \n seed \n count \n offset \n total \n body))
+X-TDC-Signature: hex(HMAC-SHA256(secret, method \n path \n timestamp \n seed \n count \n offset \n total \n body))
 ```
 
 Verifying is the same few lines in any language — recompute and compare:
 
 ```js
+import crypto from 'node:crypto';
+
+const ts = req.headers['x-tdc-timestamp'];
+const total = req.headers['x-tdc-total'];
 const mine = crypto
   .createHmac('sha256', process.env.TDC_HTTP_SECRET)
-  .update(`${ts}\n${seed}\n${count}\n${offset}\n${total}\n${body}`)
+  .update(`${req.method}\n${req.url}\n${ts}\n${seed}\n${count}\n${offset}\n${total}\n${body}`)
   .digest('hex');
-if (mine !== req.headers['x-tdc-signature']) return res.status(401).end();
+if (mine !== req.headers['x-tdc-signature']) return res.writeHead(401).end();
 ```
 
-Three things worth knowing before you write that check:
+`seed`, `count` and `offset` come from `X-TDC-Seed`, `X-TDC-Count` and `X-TDC-Offset`, and
+`body` is the request body as text, before it is split into lines.
+
+`req.url` is the path and query as they arrived on the request line, `/hash?v=2`, not
+parsed and not decoded. Other servers have the same value under another name: `self.path`
+in Python's `http.server`, `getRawPath()` plus `getRawQuery()` in Java, `RawUrl` in .NET.
+Because the path is signed, one secret can cover every endpoint of your service: a request
+signed for one path gets 401 at any other.
+
+Four things worth knowing before you write that check:
 
 - **The window is yours to choose.** TDC stamps its real clock and nothing else; how old a
   request may be before you refuse it is your policy. A few minutes is a sensible default,
@@ -566,6 +580,9 @@ Three things worth knowing before you write that check:
   correctly. That is the reason for a signature rather than a token.
 - **Signing is not encryption.** Over plain `http://` the body is still readable by anyone
   on the path. Use `https://` as well when the values themselves are sensitive.
+- **A signed request is not single-use.** Inside the window it can be sent again as often
+  as anyone likes. If the work is expensive, remember the signatures you have seen for the
+  length of the window, or limit the request rate.
 
 ## Before you point TDC at it
 
@@ -577,8 +594,9 @@ A short list, each item learned from the way this generator actually fails:
 - **Keep the order.** Line _i_ of the response must answer line _i_ of the request. TDC
   can't detect a shuffle; you'd just get wrong data.
 - **Values must not contain a newline**, in either direction — the protocol is
-  line-delimited, so an embedded newline breaks the count. It fails loudly rather than
-  corrupting anything, but it fails.
+  line-delimited, and TDC sends a value as it is. One value of two lines makes the body one
+  line longer than `X-TDC-Input` says, and the run stops with
+  `returned N line(s) for a batch of M`.
 - **Send `X-TDC-Offset` back** from a source, with the value you received. A source that
   forgets it answers every batch with rows 0, 1, 2… — TDC refuses that run rather than
   write the same values over and over.

@@ -50,7 +50,7 @@ export async function engine() {
     const found = pinned
       ? await lib.engine.loadEngine({ cwd: pinned, path: '', fallback: pinned })
       : await lib.engine.loadEngine({ cwd: ROOT, path: '', fallback: OWN_ENGINE });
-    if (!found) throw new Error('no tdcv2 engine could be loaded — install it in the project: npm i -D tdcv2@0.4.0');
+    if (!found) throw new Error('no tdcv2 engine could be loaded — install it in the project: npm i -D tdcv2@0.7.0');
     engines.set(ROOT, found);
   }
   return engines.get(ROOT);
@@ -186,7 +186,7 @@ export async function tdcGenerate(args) {
   }
   if (count !== null && count > IN_MEMORY_MAX) {
     return {
-      text: `This config makes ${count} records; a preview renders at most ${IN_MEMORY_MAX} in memory. Give \`output\` to write the file, or pass \`count\` for a smaller look (note: a smaller count can change the values of pack columns).`,
+      text: `This config makes ${count} records; a preview renders at most ${IN_MEMORY_MAX} in memory. Give \`output\` to write the file, or pass \`count\` for a smaller look — it is the start of the full run.`,
       data: { ok: false, engine: mod.VERSION, count, reason: 'too-large-for-preview' },
     };
   }
@@ -210,7 +210,7 @@ export async function tdcFindPacks({ query, locale, limit = 15 }) {
   const r = lib.packs.searchPacks(mod, { words: [query], locale, limit: Math.min(limit, 30) });
   const install = (loc) => [`Install it: tdc_pack_add with ids ["${loc}"] — it sets the project up for packs first if it is not yet.`];
   const text = lib.packs.formatPackSearch(r, { install }).join('\n')
-    .replaceAll('npx -y tdcv2@0.4.0 check --brief', 'tdc_check'); // this client checks through the tool
+    .replaceAll('npx -y tdcv2@0.7.0 check --brief', 'tdc_check'); // this client checks through the tool
   return { text, data: r };
 }
 

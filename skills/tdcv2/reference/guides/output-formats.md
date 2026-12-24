@@ -42,7 +42,7 @@ once, above every record, whether `count` is 3 or 3 million.
 </tdc>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category
@@ -67,11 +67,11 @@ only shows up when a program reads it back.
 </block>
 ```
 
-`./run out.tdc (a comma inside a value)`
+`tdcv2 out.tdc (a comma inside a value)`
 
 ```
 # looks fine to the eye:
-7,"Knife set, 3 pcs",Kitchen,32.00
+7,Knife set, 3 pcs,Kitchen,32.00
 
 # what a CSV reader actually sees — 5 fields, not 4:
 
@@ -90,7 +90,7 @@ your config:
 </block>
 ```
 
-`./run out.tdc -o out.csv`
+`tdcv2 out.tdc -o out.csv`
 
 ```
 id,name,category,price
@@ -120,7 +120,7 @@ there's no mode to switch.
 <block><line><data>${{Id}};${{Name}};${{Cat}}</data></line></block>
 ```
 
-`./run out.tdc -o out.csv (semicolon-delimited)`
+`tdcv2 out.tdc -o out.csv (semicolon-delimited)`
 
 ```
 id;name;category
@@ -172,13 +172,13 @@ flag — so the JSON closes cleanly:
 </tdc>
 ```
 
-`./run out.tdc -o out.json`
+`tdcv2 out.tdc -o out.json`
 
 ```
 [
-  {"id": 1, "name": "Robert"},
-  {"id": 2, "name": "John"},
-  {"id": 3, "name": "James"}
+  {"id": 1, "name": "Michael"},
+  {"id": 2, "name": "Marcus"},
+  {"id": 3, "name": "Phillip"}
 ]
 ```
 
@@ -210,7 +210,7 @@ string.
 <line><data>  "id": ${{Id}}, "zip": "${{Zip}}", "age": ${{Age}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "id": 1, "zip": "07105", "age": 34
@@ -231,7 +231,7 @@ braces and indentation:
 <line><data>  },</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "address": {
@@ -257,7 +257,7 @@ splits the cell again and writes a JSON array, quotes and brackets included:
 <line><data>  "tags": ${{Tags | json:;}},</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
   "tags": ["gift", "vip"],
@@ -292,8 +292,8 @@ JSONDecodeError: Expecting value: line 1 column 20
 (In CSV that same emptiness is correct — an empty cell means "no value". Formats differ.)
 
 **Tool.** Write the literal word `null` as one branch of a [`<mix>`](../reference/tags.md),
-which also makes the share **exact** — on 50,000 rows you get precisely 10,000 nulls, not
-"about 20%":
+which also makes the share **exact**: every 100 rows hold exactly 20 nulls, so on 50,000
+rows you get precisely 10,000, not "about 20%":
 
 ```xml
 <mix name="Score" percent="80,20">
@@ -302,7 +302,7 @@ which also makes the share **exact** — on 50,000 rows you get precisely 10,000
 </mix>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "score": 56}
@@ -319,7 +319,7 @@ already writes `null` for an empty value, so `missing` works as it is:
 <line><data>{"id": ${{Id}}, "note": ${{Note | json}}}</data></line>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"id": 1, "note": "fragile"}
@@ -348,7 +348,7 @@ backslash, a tab or a line break:
 <data>{"name": ${{Name | json}}}</data>
 ```
 
-`./run out.tdc`
+`tdcv2 out.tdc`
 
 ```
 {"name": "Coffee \"Arabica\" 250g"}
@@ -382,27 +382,27 @@ goes on every element but the last, and the walked list says which one that is:
 </tdc>
 ```
 
-`./run orders.tdc`
+`tdcv2 orders.tdc`
 
 ```
 [
   { "order": 5001, "lines": [
     { "sku": "SKU-3547", "qty": 1 },
-    { "sku": "SKU-8121", "qty": 2 },
-    { "sku": "SKU-7610", "qty": 3 }
+    { "sku": "SKU-8121", "qty": 2 }
   ] }
   ,
   { "order": 5002, "lines": [
     { "sku": "SKU-4917", "qty": 1 },
-    { "sku": "SKU-8482", "qty": 2 }
+    { "sku": "SKU-8482", "qty": 2 },
+    { "sku": "SKU-6624", "qty": 3 }
   ] }
 ]
 ```
 
 `repeat="1..3"` gives each record a different number of elements, and the comma follows —
-one fewer than there are lines, every time, including the record that has only one. On an
-`each` line, `${{Sku}}` is the current element, so `| json` takes it without a separator.
-To put the comma on a line of its own, use
+one fewer than there are lines, every time, and none at all on a record that has only one.
+On an `each` line, `${{Sku}}` is the current element, so `| json` takes it without a
+separator. To put the comma on a line of its own, use
 [`<delimiter_line>`](../core-concepts/output-formatting.md) instead: it prints between the
 lines an `each` produces.
 
@@ -448,7 +448,7 @@ level down: `${{Doctors.dept.id}}`.
 </tdc>
 ```
 
-`./run clinic.tdc`
+`tdcv2 clinic.tdc`
 
 ```
 {
@@ -457,9 +457,9 @@ level down: `${{Doctors.dept.id}}`.
     {"id": 2, "name": "Neurology"}
   ],
   "doctors": [
-    {"id": 1, "name": "Smith", "dept": 2, "languages": ["English"]},
-    {"id": 2, "name": "Johnson", "dept": 2, "languages": ["English"]},
-    {"id": 3, "name": "Williams", "dept": 1, "languages": ["English", "Polish"]}
+    {"id": 1, "name": "Gilbert", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 2, "name": "Villalobos", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 3, "name": "Jones", "dept": 1, "languages": ["English", "Polish"]}
   ]
 }
 ```
@@ -491,19 +491,19 @@ those of the department being printed.
 </block>
 ```
 
-`./run nested.tdc`
+`tdcv2 nested.tdc`
 
 ```
 [
   {"name": "Cardiology", "doctors": [
-    {"name": "Williams",
+    {"name": "Jones",
      "languages": ["English", "Polish"]}
   ]},
   {"name": "Neurology", "doctors": [
-    {"name": "Smith",
-     "languages": ["English"]},
-    {"name": "Johnson",
-     "languages": ["English"]}
+    {"name": "Gilbert",
+     "languages": ["English", "Polish"]},
+    {"name": "Villalobos",
+     "languages": ["English", "Polish"]}
   ]}
 ]
 ```
@@ -525,7 +525,7 @@ Just drop the three fixtures and fold each record onto one line:
 </line></block>
 ```
 
-`./run out.tdc -o out.ndjson`
+`tdcv2 out.tdc -o out.ndjson`
 
 ```
 {"id": 1, "name": "James", "city": "Chicago", "score": 3}
@@ -572,7 +572,7 @@ escapes it inside a literal:
 </tdc>
 ```
 
-`./run out.tdc -o out.sql`
+`tdcv2 out.tdc -o out.sql`
 
 ```
 INSERT INTO users (id, last) VALUES (1, 'Chisholm');
@@ -609,7 +609,7 @@ which prints once, ahead of every row:
 </line></block>
 ```
 
-`./run out.tdc -o shop.sql`
+`tdcv2 out.tdc -o shop.sql`
 
 ```
 CREATE TABLE customers (
@@ -617,9 +617,9 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'James Smith', 'Denver');
-INSERT INTO customers VALUES (2, 'Robert Williams', 'Austin');
-INSERT INTO customers VALUES (3, 'John Johnson', 'Chicago');
+INSERT INTO customers VALUES (1, 'Dylan Johnson', 'Chicago');
+INSERT INTO customers VALUES (2, 'William Smith', 'Denver');
+INSERT INTO customers VALUES (3, 'Russell Thomas', 'Denver');
 ```
 
 ### Wrap it in one transaction
@@ -652,7 +652,7 @@ psql -f shop.sql
 
 For related tables — orders that reference existing customers, with the foreign key always
 valid — generate one line per list element with [`each`](../reference/attributes.md). See
-[Coherent & relational data](coherent-data.md) for the full pattern.
+[Relational tables](../constructs/relational-tables.md) for the full pattern.
 
 ## Anything else
 
@@ -677,16 +677,17 @@ The same three pieces build any text shape you like — you control every charac
 <block><line><data>| ${{Id}} | ${{Name}} | ${{City}} |</data></line></block>
 ```
 
-`./run out.tdc (Markdown table)`
+`tdcv2 out.tdc (Markdown table)`
 
 ```
 | id | name  | city    |
 |----|-------|---------|
-| 1  | James | Chicago |
-| 2  | Mary  | Austin  |
+| 1 | James | Chicago |
+| 2 | Mary | Austin |
 ```
 
-TDC just fills in the values — the format is whatever you wrote.
+TDC just fills in the values — the format is whatever you wrote. The columns line up once the
+table is rendered; the text itself has no padding.
 
 ## See also
 
@@ -696,6 +697,8 @@ TDC just fills in the values — the format is whatever you wrote.
   in full.
 - **[Reading files & CSV](files-and-csv.md)** — pull your own values from a file with the
   [`file`](../generators/file.md) generator.
-- **[Coherent & relational data](coherent-data.md)** — related tables, foreign keys, and
-  the `each` / `weight` / `row` attributes.
+- **[Relational tables](../constructs/relational-tables.md)** — a parent and a child table,
+  foreign keys, and `each`.
+- **[Coherent & relational data](coherent-data.md)** — fields that belong together, and the
+  `weight` / `row` attributes.
 - **[Large outputs & streaming](large-outputs.md)** — millions of rows and NDJSON on disk.

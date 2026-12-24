@@ -15,8 +15,10 @@ The simplest way, with a Pro, Max, Team or Enterprise plan:
 The plugin is saved to your account. Claude Code downloads it the next time you start a
 session signed in to that account — run `/reload-plugins` to load it in a session that is
 already open — and Cowork has it too. It updates by itself when a new release reaches the
-directory. To remove it, open it in **Customize → Plugins** and select **Remove** from its
-menu.
+directory. A release reaches the directory only after Anthropic's review, so the directory
+can hold an older release than the GitHub marketplace below; for the newest one, install
+from the marketplace. To remove it, open it in **Customize → Plugins** and select **Remove**
+from its menu.
 
 Installed this way, it is named `tdcv2-test-data@anthropic-plugin-directory` in
 `claude plugin list`. The `tdcv2@tdcv2` commands below are for the GitHub marketplace only.
@@ -65,9 +67,9 @@ picks the update up.
 The plugin is the simple path. If you want one part only:
 
 ```bash
-npx -y tdcv2-mcp@0.4.0 install-skill            # the skill, for you: ~/.claude/skills/tdcv2
-npx -y tdcv2-mcp@0.4.0 install-skill --project  # the skill, this project: ./.claude/skills/tdcv2
-claude mcp add tdcv2 -- npx -y tdcv2-mcp@0.4.0  # the server, this project
+npx -y tdcv2-mcp@0.7.0 install-skill            # the skill, for you: ~/.claude/skills/tdcv2
+npx -y tdcv2-mcp@0.7.0 install-skill --project  # the skill, this project: ./.claude/skills/tdcv2
+claude mcp add tdcv2 -- npx -y tdcv2-mcp@0.7.0  # the server, this project
 ```
 
 `install-skill` replaces an older copy of the skill in the same folder. `claude mcp add`

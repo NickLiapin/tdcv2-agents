@@ -39,7 +39,7 @@ the characters.
 </tdc>
 ```
 
-`./run code.tdc`
+`tdcv2 code.tdc`
 
 ```
 Code is "1": == 1 === 1
@@ -48,7 +48,7 @@ Code is "1.0": == 1
 Code is "+1": == 1
 ```
 
-All four columns **are** the number one, so `== 1` is true on all four. Only the first one
+All four values **are** the number one, so `== 1` is true on all four. Only the first one
 **prints** as `1`, so `=== 1` is true once.
 
 ## `==` — the same number
@@ -77,7 +77,7 @@ Step 2 is what makes a money column work:
 </tdc>
 ```
 
-`./run money.tdc`
+`tdcv2 money.tdc`
 
 ```
 100.00: hundred
@@ -98,7 +98,7 @@ One rule, no steps: print both sides and compare the characters.
 
 - A column prints as whatever it holds.
 - A number you wrote prints the way it would in the output: `1` is `1`, `1.5` is `1.5`.
-- `true` and `false` print as those five and four letters.
+- `true` and `false` print as those four and five letters.
 - Nothing at all — an empty column — prints as the empty text.
 
 ```xml
@@ -112,7 +112,7 @@ One rule, no steps: print both sides and compare the characters.
 </tdc>
 ```
 
-`./run status.tdc`
+`tdcv2 status.tdc`
 
 ```
 200 OK
@@ -150,7 +150,7 @@ Between two columns the same split holds, and there is no literal in sight:
 </tdc>
 ```
 
-`./run pair.tdc`
+`tdcv2 pair.tdc`
 
 ```
 01 vs 1: same number
@@ -176,7 +176,7 @@ you might expect: leading and trailing spaces are ignored, an empty value reads 
 </tdc>
 ```
 
-`./run loose.tdc`
+`tdcv2 loose.tdc`
 
 ```
 "7": == 7
@@ -206,7 +206,7 @@ comparisons come out false.
 </tdc>
 ```
 
-`./run ages.tdc`
+`tdcv2 ages.tdc`
 
 ```
 age 15: minor
@@ -244,7 +244,7 @@ handed. Two texts are false and **every other text is true**:
 </tdc>
 ```
 
-`./run truth.tdc`
+`tdcv2 truth.tdc`
 
 ```
 "x" is true
@@ -284,7 +284,7 @@ text `true` or `false`. Because `false` is falsy, the flag reads as a condition 
 </tdc>
 ```
 
-`./run spike.tdc`
+`tdcv2 spike.tdc`
 
 ```
 89 Spike=false
@@ -311,7 +311,7 @@ The same rule is what makes the comma-between-items idiom work:
 </tdc>
 ```
 
-`./run join.tdc`
+`tdcv2 join.tdc`
 
 ```
 red, 
